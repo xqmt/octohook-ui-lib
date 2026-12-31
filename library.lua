@@ -7,6 +7,7 @@
 --//  - Compact 12x12 Toggle boxes
 --//  - Exact text-fit sizing for Keybind buttons & Slider ValueBox
 --//  - Crisp 2px corners on Watermark & Keybind List
+--//  - Smooth Anti-Stutter Notify System (Left / Right / Center, 1s - 8s)
 --//  - 12 built-in Theme Presets & Config Manager (file / memory)
 --// ============================================================
 
@@ -879,12 +880,12 @@ function Library:CreateWindow(config)
 	end
 
 	--// Unified Text Size System (Same on Mobile & PC)
-	local DefaultTextSize      = math.clamp(math.floor(tonumber(config.TextSize) or 11), 8, 18)
+	local DefaultTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 11), 8, 18)
 	local CustomTextSizeEnabled = (config.CustomTextSize == true)
-	local CustomTextSizeValue  = DefaultTextSize
-	local CurrentTextSize      = DefaultTextSize
-	local TextElements         = setmetatable({}, { __mode = "k" })
-	local TextFitUpdaters      = {}
+	local CustomTextSizeValue   = DefaultTextSize
+	local CurrentTextSize       = DefaultTextSize
+	local TextElements          = setmetatable({}, { __mode = "k" })
+	local TextFitUpdaters       = {}
 
 	local function registerText(inst)
 		if inst and (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then
@@ -928,6 +929,11 @@ function Library:CreateWindow(config)
 	local BackdropEnabled     = (config.Backdrop ~= false)
 	local WatermarkEnabled    = (config.Watermark ~= false)
 	local KeybindListEnabled  = (config.KeybindList ~= false)
+
+	--// Notify Settings Defaults
+	local NotifySide          = (config.NotifySide == "Left" or config.NotifySide == "Center" or config.NotifySide == "Right") and config.NotifySide or "Right"
+	local NotifyDuration      = math.clamp(tonumber(config.NotifyTime) or 3, 1, 8)
+	local MAX_ACTIVE_NOTIFS   = 6
 
 	local Connections = {}
 	local function track(conn) table.insert(Connections, conn); return conn end
@@ -1042,6 +1048,312 @@ function Library:CreateWindow(config)
 	HudScale.Scale   = HudBaseScale
 	KbScale.Scale    = HudBaseScale
 
+	--// ============================================================
+	--//  Smooth Spring-Driven Notification System (Anti-Stutter)
+	--//  - Single RenderStepped loop drives all active toasts
+	--//  - No UIListLayout thrashing, smooth X/Y glide + alpha fade
+	--//  - Auto-evicts oldest toast when exceeding MAX_ACTIVE_NOTIFS
+	--// ============================================================
+	local NotifyLayer = create("Frame", {
+		Name = "NotifyLayer",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Active = false,
+		ZIndex = 130,
+	}, ScreenGui)
+
+	local ActiveNotifs = {}
+
+	local function getNotifThemeColors()
+		return Theme.Background, Theme.Outline, Theme.Inline, Theme.TextBright, Theme.TextDim, Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart
+	end
+
+	bindTheme(function(T)
+		for _, n in ipairs(ActiveNotifs) do
+			if n.Frame and n.Frame.Parent then
+				n.Frame.BackgroundColor3 = T.Background
+				n.Outer.Color = T.Outline
+				n.Inline.Color = T.Inline
+				n.TitleLbl.TextColor3 = T.TextBright
+				n.BodyLbl.TextColor3 = T.TextDim
+				setThreeStopGradient(n.TopGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
+				setThreeStopGradient(n.ProgGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
+			end
+		end
+	end)
+
+	local function getNotifTargets(n, stackIdx, bounds, scale)
+		local scaledW = n.W * scale
+		local scaledH = n.H * scale
+		local pad = 12
+		local gap = 6 * scale
+		local side = NotifySide
+
+		local restX, outX, targetY
+		if side == "Left" then
+			restX = pad
+			outX = -scaledW - 24
+			targetY = bounds.Y - pad - scaledH - (stackIdx - 1) * (scaledH + gap)
+		elseif side == "Center" then
+			restX = (bounds.X - scaledW) * 0.5
+			outX = restX
+			targetY = pad + (stackIdx - 1) * (scaledH + gap)
+		else -- Right
+			restX = bounds.X - pad - scaledW
+			outX = bounds.X + 24
+			targetY = bounds.Y - pad - scaledH - (stackIdx - 1) * (scaledH + gap)
+		end
+		return restX, outX, targetY
+	end
+
+	local function applyNotifAlpha(n, vis)
+		local fade = 1 - math.clamp(vis, 0, 1)
+		n.Frame.BackgroundTransparency = 0.04 + 0.96 * fade
+		n.Outer.Transparency = fade
+		n.Inline.Transparency = fade
+		n.TopBar.BackgroundTransparency = fade
+		n.ProgBg.BackgroundTransparency = 0.35 + 0.65 * fade
+		n.ProgFill.BackgroundTransparency = fade
+		n.TitleLbl.TextTransparency = fade
+		n.BodyLbl.TextTransparency = fade
+	end
+
+	local function notifySpringStep(dt)
+		if #ActiveNotifs == 0 then return true end
+		local b = getBounds()
+		local scale = math.clamp(CurrentScale * 1.02, 0.72, 1.0)
+		local posLerp = 1 - math.exp(-15 * dt)
+		local slideInLerp = 1 - math.exp(-14 * dt)
+		local slideOutLerp = 1 - math.exp(-12 * dt)
+		local alphaInLerp = 1 - math.exp(-16 * dt)
+		local alphaOutLerp = 1 - math.exp(-14 * dt)
+
+		-- Assign stacking slots only for non-exiting notifications
+		local stackIdx = 0
+		for i = #ActiveNotifs, 1, -1 do
+			local n = ActiveNotifs[i]
+			if not n.Exiting then
+				stackIdx += 1
+				n.Slot = stackIdx
+			end
+		end
+
+		local i = 1
+		while i <= #ActiveNotifs do
+			local n = ActiveNotifs[i]
+			if not n.Frame or not n.Frame.Parent then
+				table.remove(ActiveNotifs, i)
+			else
+				if math.abs(n.ScaleInst.Scale - scale) > 0.001 then
+					n.ScaleInst.Scale = scale
+				end
+
+				local restX, outX, targetY = getNotifTargets(n, n.Slot or 1, b, scale)
+				local sideChanged = (n.LastSide ~= NotifySide)
+				if sideChanged then
+					n.LastSide = NotifySide
+				end
+
+				if not n.Exiting then
+					n.Elapsed += dt
+					local prog = 1 - math.clamp(n.Elapsed / n.Duration, 0, 1)
+					n.ProgFill.Size = UDim2.fromScale(prog, 1)
+
+					if n.Elapsed >= n.Duration then
+						n.Exiting = true
+						n.ExitSide = NotifySide
+					end
+				end
+
+				local done = false
+				if n.Exiting then
+					local exitSide = n.ExitSide or NotifySide
+					local exitY = targetY
+					local exitX = outX
+					if exitSide == "Center" then
+						exitX = restX
+						exitY = -((n.H * scale) + 22)
+					end
+					n.CurX += (exitX - n.CurX) * slideOutLerp
+					n.CurY += (exitY - n.CurY) * posLerp
+					n.Alpha += (0 - n.Alpha) * alphaOutLerp
+
+					if n.Alpha <= 0.02 or (exitSide ~= "Center" and math.abs(exitX - n.CurX) < 1.5) or (exitSide == "Center" and math.abs(exitY - n.CurY) < 1.5) then
+						done = true
+					end
+				else
+					n.CurX += (restX - n.CurX) * (sideChanged and (1 - math.exp(-10 * dt)) or slideInLerp)
+					n.CurY += (targetY - n.CurY) * posLerp
+					n.Alpha += (1 - n.Alpha) * alphaInLerp
+				end
+
+				if done then
+					n.Frame:Destroy()
+					table.remove(ActiveNotifs, i)
+				else
+					n.Frame.Position = UDim2.fromOffset(math.round(n.CurX), math.round(n.CurY))
+					applyNotifAlpha(n, n.Alpha)
+					i += 1
+				end
+			end
+		end
+
+		return (#ActiveNotifs == 0)
+	end
+
+	local function pushNotification(nCfg)
+		if Destroyed then return nil end
+		nCfg = nCfg or {}
+		local title = tostring(nCfg.Title or TitleText)
+		local body = tostring(nCfg.Content or nCfg.Description or nCfg.Text or "")
+		local duration = math.clamp(tonumber(nCfg.Duration) or NotifyDuration, 1, 8)
+		local side = (nCfg.Side == "Left" or nCfg.Side == "Center" or nCfg.Side == "Right") and nCfg.Side or NotifySide
+
+		-- Evict oldest non-exiting toast smoothly when spamming past cap
+		local living = 0
+		for _, item in ipairs(ActiveNotifs) do
+			if not item.Exiting then living += 1 end
+		end
+		if living >= MAX_ACTIVE_NOTIFS then
+			for _, item in ipairs(ActiveNotifs) do
+				if not item.Exiting then
+					item.Exiting = true
+					item.ExitSide = NotifySide
+					living -= 1
+					if living < MAX_ACTIVE_NOTIFS then break end
+				end
+			end
+		end
+
+		local textSz = CurrentTextSize
+		local titleW = measureTextWidth(title, textSz, Theme.FontBold)
+		local bodyW = (body ~= "") and measureTextWidth(body, textSz, Theme.FontBold) or 0
+		local toastW = math.clamp(math.max(titleW, bodyW) + 24, 175, 290)
+		local hasBody = (body ~= "")
+		local toastH = hasBody and math.max(40, textSz * 2 + 18) or math.max(28, textSz + 16)
+
+		local bgC, outC, inlC, txtC, dimC, gEnd, gMid, gStart = getNotifThemeColors()
+
+		local frame = create("Frame", {
+			Name = "Toast",
+			Size = UDim2.fromOffset(toastW, toastH),
+			BackgroundColor3 = bgC,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = 131,
+		}, NotifyLayer)
+		local nScale = create("UIScale", { Scale = math.clamp(CurrentScale * 1.02, 0.72, 1.0) }, frame)
+		addCorner(frame, 2)
+		local outer, inline = applyDoubleBorder(frame, outC, inlC, 2, 1)
+		outer.Transparency = 1
+
+		local topBar = create("Frame", {
+			Size = UDim2.new(1, -2, 0, 2),
+			Position = UDim2.fromOffset(1, 1),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 132,
+		}, frame)
+		addCorner(topBar, 1)
+		local topGrad = addGradient(topBar, { gEnd, gMid, gStart }, 0)
+
+		local titleLbl = create("TextLabel", {
+			Size = UDim2.new(1, -16, 0, textSz + 3),
+			Position = UDim2.fromOffset(8, hasBody and 6 or math.floor((toastH - (textSz + 3)) * 0.5)),
+			BackgroundTransparency = 1,
+			Text = title,
+			TextColor3 = txtC,
+			TextTransparency = 1,
+			FontFace = Theme.FontBold,
+			TextSize = textSz,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 132,
+		}, frame)
+
+		local bodyLbl = create("TextLabel", {
+			Size = UDim2.new(1, -16, 0, textSz + 4),
+			Position = UDim2.fromOffset(8, 6 + textSz + 4),
+			BackgroundTransparency = 1,
+			Text = body,
+			TextColor3 = dimC,
+			TextTransparency = 1,
+			FontFace = Theme.FontBold,
+			TextSize = textSz,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Visible = hasBody,
+			ZIndex = 132,
+		}, frame)
+
+		local progBg = create("Frame", {
+			Size = UDim2.new(1, -2, 0, 2),
+			Position = UDim2.new(0, 1, 1, -3),
+			BackgroundColor3 = inlC,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 132,
+		}, frame)
+		local progFill = create("Frame", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = 133,
+		}, progBg)
+		local progGrad = addGradient(progFill, { gEnd, gMid, gStart }, 0)
+
+		local b = getBounds()
+		local sc = nScale.Scale
+		local scaledW = toastW * sc
+		local scaledH = toastH * sc
+		local pad = 12
+		local startX, startY
+		if side == "Left" then
+			startX = -scaledW - 24
+			startY = b.Y - pad - scaledH
+		elseif side == "Center" then
+			startX = (b.X - scaledW) * 0.5
+			startY = -scaledH - 22
+		else
+			startX = b.X + 24
+			startY = b.Y - pad - scaledH
+		end
+
+		frame.Position = UDim2.fromOffset(math.round(startX), math.round(startY))
+
+		local entry = {
+			Frame = frame,
+			ScaleInst = nScale,
+			Outer = outer,
+			Inline = inline,
+			TopBar = topBar,
+			TopGrad = topGrad,
+			ProgBg = progBg,
+			ProgFill = progFill,
+			ProgGrad = progGrad,
+			TitleLbl = titleLbl,
+			BodyLbl = bodyLbl,
+			W = toastW,
+			H = toastH,
+			CurX = startX,
+			CurY = startY,
+			Alpha = 0,
+			Elapsed = 0,
+			Duration = duration,
+			Exiting = false,
+			ExitSide = side,
+			LastSide = side,
+			Slot = 1,
+		}
+
+		table.insert(ActiveNotifs, entry)
+		addSpring("NotifyLoop", notifySpringStep)
+		return entry
+	end
+
 	local function setScrollLocked(locked)
 		if ActiveScrollLockRef and ActiveScrollLockRef.Parent then ActiveScrollLockRef.ScrollingEnabled = not locked end
 	end
@@ -1079,6 +1391,24 @@ function Library:CreateWindow(config)
 	track(UserInputService.WindowFocusReleased:Connect(function() cancelActiveDrag() end))
 
 	local Window = { Tabs = {}, ActiveTab = nil, _openPicker = nil, _openDropdown = nil, _openSubSettings = nil }
+
+	function Window:Notify(nCfg)
+		return pushNotification(nCfg)
+	end
+	function Window:SetNotifySide(side)
+		if side == "Left" or side == "Right" or side == "Center" then
+			NotifySide = side
+			if #ActiveNotifs > 0 then
+				addSpring("NotifyLoop", notifySpringStep)
+			end
+		end
+	end
+	function Window:SetNotifyDuration(sec)
+		local n = tonumber(sec)
+		if n then
+			NotifyDuration = math.clamp(n, 1, 8)
+		end
+	end
 
 	local function makeDraggableHUD(frame, onTap)
 		track(frame.InputBegan:Connect(function(input)
@@ -3433,6 +3763,35 @@ function Library:CreateWindow(config)
 			ThemePickers[item.Key] = themeSec:AddColorPicker({ Name = item.Label, Default = CoreTheme[item.Key], Alpha = 1, NoConfig = true, Callback = function(col) Window:SetThemeColor(item.Key, col, true) end })
 		end
 
+		local notifySec = sub:AddSection("Notifications", "Left")
+		notifySec:AddDropdown({
+			Name = "Side",
+			Options = { "Left", "Right", "Center" },
+			Default = NotifySide,
+			Flag = "ui_notify_side",
+			Callback = function(side) Window:SetNotifySide(side) end,
+		})
+		notifySec:AddSlider({
+			Name = "Time",
+			Min = 1,
+			Max = 8,
+			Step = 0.5,
+			Default = NotifyDuration,
+			Suffix = "s",
+			Flag = "ui_notify_time",
+			Callback = function(val) Window:SetNotifyDuration(val) end,
+		})
+		notifySec:AddButton({
+			Name = "Send Now",
+			Callback = function()
+				Window:Notify({
+					Title = TitleText,
+					Content = string.format("Notification test (%s • %.1fs)", NotifySide, NotifyDuration),
+					Duration = NotifyDuration,
+				})
+			end,
+		})
+
 		local cfgSec = sub:AddSection("Config", "Right")
 		local initialList = ConfigStore:List()
 		local cfgDrop = cfgSec:AddDropdown({ Name = "Saved Configs", Options = initialList, Default = initialList[1] or "", NoConfig = true })
@@ -3476,6 +3835,7 @@ function Library:CreateWindow(config)
 		if ActiveKeybindListener then ActiveKeybindListener:Cancel() end
 		cancelActiveDrag(); closeOverlays(true); flushPageSlides()
 		winFadeSnap = nil
+		table.clear(ActiveNotifs)
 		table.clear(Springs)
 		for _, conn in ipairs(Connections) do pcall(function() conn:Disconnect() end) end
 		table.clear(Connections); table.clear(ThemeBindings); table.clear(ResizeUpdaters); table.clear(TextFitUpdaters); table.clear(Flags); table.clear(KeybindEntries)
