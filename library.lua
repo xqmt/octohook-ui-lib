@@ -1,17 +1,3 @@
---// ============================================================
---//  octohook — Clean Matte Dark UI Library (UI Only | Mobile & PC)
---//  - Verdana Bold (all UI) & Verdana Bold Italic (Window Title)
---//  - Unified TextSize across Mobile & PC + Custom Text Size (Default ON, 10px)
---//  - Watermark Sub-Settings (User, Avatar, FPS, Ping, Mem, Clock)
---//  - Keybind List Sub-Settings (Show Only Enabled, Background Transparency)
---//  - Subtle selected dropdown fill
---//  - Smooth Sub-Settings Fade (no topbar, no X button, fixed scale)
---//  - Compact 12x12 Toggle boxes
---//  - Exact text-fit sizing for Keybind buttons & Slider ValueBox
---//  - Crisp 2px corners on Watermark & Keybind List
---//  - 12 built-in Theme Presets & Config Manager (file / memory)
---// ============================================================
-
 local TweenService     = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService       = game:GetService("RunService")
@@ -248,7 +234,6 @@ local THEME_PRESETS = {
 }
 
 local DEFAULT_CORE_THEME = THEME_PRESETS["Octohook"]
-local WATERMARK_OPTIONS = { "User", "Avatar", "FPS", "Ping", "Mem", "Clock" }
 
 --// Color & Clean Same-Hue Tonal Gradient Helpers
 local function shiftValue(c, delta)
@@ -633,13 +618,6 @@ local function getRealPingMs()
 	return (ok and val) and math.max(0, val) or 0
 end
 
-local function getMemoryMb()
-	local ok, val = pcall(function()
-		return math.floor(Stats:GetTotalMemoryUsageMb() + 0.5)
-	end)
-	return (ok and val) and math.max(0, val) or 0
-end
-
 -- Snapshot / Restore Transparency
 local function collectFadeTarget(inst, out)
 	local entry = { Inst = inst }
@@ -861,54 +839,6 @@ Library.__index = Library
 function Library:CreateWindow(config)
 	config = config or {}
 
-	-- Grouped state table to stay well under Luau's 200 local register limit
-	local S = {
-		DefaultTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18),
-		CustomTextSizeEnabled = (config.CustomTextSize ~= false),
-		CustomTextSizeValue   = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18),
-		CurrentTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18),
-		TextElements          = setmetatable({}, { __mode = "k" }),
-		TextFitUpdaters       = {},
-		TitleText             = config.Title or "octohook",
-		ToggleKey             = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift,
-		BaseWidth             = config.Width or 560,
-		BaseHeight            = config.Height or 510,
-		CheckerImage          = config.CheckerImage or "rbxassetid://3887014957",
-		DefaultSettingsIcon   = config.SettingsIcon or "rbxassetid://6031280882",
-		ConfigStore           = createConfigStorage(config.ConfigFolder or "OctohookUI"),
-		BackdropAlpha         = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44,
-		BackdropEnabled       = (config.Backdrop ~= false),
-		WatermarkEnabled      = (config.Watermark ~= false),
-		KeybindListEnabled    = (config.KeybindList ~= false),
-		WatermarkItems        = { User = true, Avatar = true, FPS = true, Ping = true, Mem = true, Clock = true },
-		KeybindShowOnly       = (config.KeybindShowOnlyEnabled == true),
-		KeybindBgAlpha        = math.clamp(tonumber(config.KeybindTransparency) or 0.08, 0, 1),
-		Destroyed             = false,
-		ActiveDrag            = nil,
-		ActiveScrollLockRef   = nil,
-		HasUserDraggedWindow  = false,
-		IsWindowOpen          = true,
-		ActiveKeybindListener = nil,
-		WinFadeVal            = 0,
-		WinFadeSnap           = nil,
-		ResizeUpdaters        = {},
-		KeybindEntries        = {},
-		Flags                 = {},
-		FlagCounters          = {},
-		Connections           = {},
-		Springs               = {},
-		FrameCount            = 0,
-		FpsAccum              = 0,
-		CurrentFps            = 60,
-	}
-
-	if type(config.WatermarkItems) == "table" then
-		table.clear(S.WatermarkItems)
-		for _, item in ipairs(config.WatermarkItems) do
-			S.WatermarkItems[tostring(item)] = true
-		end
-	end
-
 	local CoreTheme = {}
 	for k, v in pairs(DEFAULT_CORE_THEME) do CoreTheme[k] = v end
 	if type(config.Preset) == "string" and THEME_PRESETS[config.Preset] then
@@ -936,30 +866,38 @@ function Library:CreateWindow(config)
 		for _, fn in ipairs(ThemeBindings) do safeCall(fn, Theme) end
 	end
 
+	--// Unified Text Size System (Same on Mobile & PC)
+	local DefaultTextSize      = math.clamp(math.floor(tonumber(config.TextSize) or 11), 8, 18)
+	local CustomTextSizeEnabled = (config.CustomTextSize == true)
+	local CustomTextSizeValue  = DefaultTextSize
+	local CurrentTextSize      = DefaultTextSize
+	local TextElements         = setmetatable({}, { __mode = "k" })
+	local TextFitUpdaters      = {}
+
 	local function registerText(inst)
 		if inst and (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then
-			S.TextElements[inst] = true
-			inst.TextSize = S.CurrentTextSize
+			TextElements[inst] = true
+			inst.TextSize = CurrentTextSize
 		end
 		return inst
 	end
 
 	local function registerTextFit(fn)
 		if type(fn) == "function" then
-			table.insert(S.TextFitUpdaters, fn)
+			table.insert(TextFitUpdaters, fn)
 		end
 	end
 
 	local refreshKeybindListUI
 	local function applyAllTextSizes()
-		local target = S.CustomTextSizeEnabled and S.CustomTextSizeValue or S.DefaultTextSize
-		S.CurrentTextSize = math.clamp(math.floor(target + 0.5), 8, 18)
-		for inst in pairs(S.TextElements) do
+		local target = CustomTextSizeEnabled and CustomTextSizeValue or DefaultTextSize
+		CurrentTextSize = math.clamp(math.floor(target + 0.5), 8, 18)
+		for inst in pairs(TextElements) do
 			if inst and inst.Parent then
-				inst.TextSize = S.CurrentTextSize
+				inst.TextSize = CurrentTextSize
 			end
 		end
-		for _, fn in ipairs(S.TextFitUpdaters) do
+		for _, fn in ipairs(TextFitUpdaters) do
 			safeCall(fn)
 		end
 		if refreshKeybindListUI then
@@ -967,33 +905,61 @@ function Library:CreateWindow(config)
 		end
 	end
 
-	local function track(conn) table.insert(S.Connections, conn); return conn end
-	local function addSpring(id, stepFn) S.Springs[id] = stepFn end
-	local function removeSpring(id) S.Springs[id] = nil end
+	local TitleText           = config.Title or "octohook"
+	local ToggleKey           = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
+	local BaseWidth           = config.Width or 560
+	local BaseHeight          = config.Height or 510
+	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
+	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://6031280882"
+	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
+	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
+	local BackdropEnabled     = (config.Backdrop ~= false)
+	local WatermarkEnabled    = (config.Watermark ~= false)
+	local KeybindListEnabled  = (config.KeybindList ~= false)
 
+	local Connections = {}
+	local function track(conn) table.insert(Connections, conn); return conn end
+
+	local Springs = {}
+	local function addSpring(id, stepFn) Springs[id] = stepFn end
+	local function removeSpring(id) Springs[id] = nil end
+
+	local frameCount, fpsAccum, currentFps = 0, 0, 60
 	track(RunService.RenderStepped:Connect(function(dt)
-		S.FrameCount += 1
-		S.FpsAccum += dt
-		if S.FpsAccum >= 0.4 then
-			S.CurrentFps = math.clamp(math.floor(S.FrameCount / S.FpsAccum + 0.5), 1, 999)
-			S.FrameCount = 0
-			S.FpsAccum = 0
+		frameCount += 1
+		fpsAccum += dt
+		if fpsAccum >= 0.4 then
+			currentFps = math.clamp(math.floor(frameCount / fpsAccum + 0.5), 1, 999)
+			frameCount = 0
+			fpsAccum = 0
 		end
-		if next(S.Springs) == nil then return end
+		if next(Springs) == nil then return end
 		local clampedDt = math.min(dt, 0.033)
-		for id, stepFn in pairs(S.Springs) do
-			if stepFn(clampedDt) then S.Springs[id] = nil end
+		for id, stepFn in pairs(Springs) do
+			if stepFn(clampedDt) then Springs[id] = nil end
 		end
 	end))
 
+	local Destroyed = false
+	local ActiveDrag = nil
+	local ActiveScrollLockRef = nil
+	local HasUserDraggedWindow = false
+	local IsWindowOpen = true
+	local ActiveKeybindListener = nil
+	local winFadeVal, winFadeSnap = 0, nil
+	local ResizeUpdaters = {}
+
+	local KeybindEntries = {}
+
+	local Flags, FlagCounters = {}, {}
 	local function registerFlag(preferredFlag, fallbackBase, entry)
 		local key = preferredFlag
 		if not key or key == "" then
-			local count = (S.FlagCounters[fallbackBase] or 0) + 1
-			S.FlagCounters[fallbackBase] = count
+			local count = (FlagCounters[fallbackBase] or 0) + 1
+			FlagCounters[fallbackBase] = count
 			key = (count == 1) and fallbackBase or (fallbackBase .. "_" .. count)
 		end
-		S.Flags[key] = entry
+		Flags[key] = entry
 		return key
 	end
 
@@ -1013,17 +979,18 @@ function Library:CreateWindow(config)
 		Size = UDim2.fromScale(1, 1),
 		Position = UDim2.fromScale(0, 0),
 		BackgroundColor3 = Color3.fromRGB(3, 3, 5),
-		BackgroundTransparency = S.BackdropEnabled and S.BackdropAlpha or 1,
+		BackgroundTransparency = BackdropEnabled and BackdropAlpha or 1,
 		BorderSizePixel = 0,
 		Active = false,
-		Visible = S.BackdropEnabled and S.IsWindowOpen,
+		Visible = BackdropEnabled and IsWindowOpen,
 	}, BackdropGui)
+
 	addGradient(BackdropFrame, { Color3.fromRGB(2, 2, 4), Color3.fromRGB(6, 6, 10), Color3.fromRGB(2, 2, 4) }, 90, { 0, 0.25, 0 })
 
 	local function applyBackdropFade(fadeT)
-		if not S.BackdropEnabled then BackdropFrame.Visible = false; return end
+		if not BackdropEnabled then BackdropFrame.Visible = false; return end
 		BackdropFrame.Visible = (fadeT < 0.999)
-		BackdropFrame.BackgroundTransparency = S.BackdropAlpha + (1 - S.BackdropAlpha) * math.clamp(fadeT, 0, 1)
+		BackdropFrame.BackgroundTransparency = BackdropAlpha + (1 - BackdropAlpha) * math.clamp(fadeT, 0, 1)
 	end
 
 	local ScreenGui = create("ScreenGui", {
@@ -1041,38 +1008,36 @@ function Library:CreateWindow(config)
 		return Vector2.new(1280, 720)
 	end
 
-	local Sc = {
-		Main  = create("UIScale", { Scale = 1 }),
-		Popup = create("UIScale", { Scale = 1 }),
-		Drop  = create("UIScale", { Scale = 1 }),
-		Float = create("UIScale", { Scale = 1 }),
-		Hud   = create("UIScale", { Scale = 1 }),
-		Kb    = create("UIScale", { Scale = 1 }),
-	}
+	local MainScale  = create("UIScale", { Scale = 1 })
+	local PopupScale = create("UIScale", { Scale = 1 })
+	local DropScale  = create("UIScale", { Scale = 1 })
+	local FloatScale = create("UIScale", { Scale = 1 })
+	local HudScale   = create("UIScale", { Scale = 1 })
+	local KbScale    = create("UIScale", { Scale = 1 })
 
 	local function computeScale()
 		local b = getBounds()
-		return math.clamp(math.min((b.X * 0.94) / S.BaseWidth, (b.Y * 0.92) / S.BaseHeight), 0.50, 1.0)
+		return math.clamp(math.min((b.X * 0.94) / BaseWidth, (b.Y * 0.92) / BaseHeight), 0.50, 1.0)
 	end
 
-	S.CurrentScale   = computeScale()
-	S.FloatBaseScale = math.clamp(S.CurrentScale * 1.15, 0.78, 1.0)
-	S.HudBaseScale   = math.clamp(S.CurrentScale * 1.05, 0.74, 1.0)
-	Sc.Main.Scale  = S.CurrentScale
-	Sc.Popup.Scale = S.CurrentScale
-	Sc.Drop.Scale  = S.CurrentScale
-	Sc.Float.Scale = S.FloatBaseScale
-	Sc.Hud.Scale   = S.HudBaseScale
-	Sc.Kb.Scale    = S.HudBaseScale
+	local CurrentScale   = computeScale()
+	local FloatBaseScale = math.clamp(CurrentScale * 1.15, 0.78, 1.0)
+	local HudBaseScale   = math.clamp(CurrentScale * 1.05, 0.74, 1.0)
+	MainScale.Scale  = CurrentScale
+	PopupScale.Scale = CurrentScale
+	DropScale.Scale  = CurrentScale
+	FloatScale.Scale = FloatBaseScale
+	HudScale.Scale   = HudBaseScale
+	KbScale.Scale    = HudBaseScale
 
 	local function setScrollLocked(locked)
-		if S.ActiveScrollLockRef and S.ActiveScrollLockRef.Parent then S.ActiveScrollLockRef.ScrollingEnabled = not locked end
+		if ActiveScrollLockRef and ActiveScrollLockRef.Parent then ActiveScrollLockRef.ScrollingEnabled = not locked end
 	end
 
 	local function cancelActiveDrag()
-		if S.ActiveDrag then
-			local drag = S.ActiveDrag
-			S.ActiveDrag = nil
+		if ActiveDrag then
+			local drag = ActiveDrag
+			ActiveDrag = nil
 			if drag.LockScroll then setScrollLocked(false) end
 			if drag.OnEnd then safeCall(drag.OnEnd) end
 		end
@@ -1080,22 +1045,22 @@ function Library:CreateWindow(config)
 
 	local function startDrag(input, onMove, onEnd, lockScroll)
 		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return false end
-		if S.ActiveDrag then return false end
-		S.ActiveDrag = { Input = input, OnMove = onMove, OnEnd = onEnd, LockScroll = lockScroll == true }
+		if ActiveDrag then return false end
+		ActiveDrag = { Input = input, OnMove = onMove, OnEnd = onEnd, LockScroll = lockScroll == true }
 		if lockScroll then setScrollLocked(true) end
 		if onMove then safeCall(onMove, input.Position) end
 		return true
 	end
 
 	track(UserInputService.InputChanged:Connect(function(input)
-		if not S.ActiveDrag then return end
-		local match = (input == S.ActiveDrag.Input) or (S.ActiveDrag.Input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)
-		if match and S.ActiveDrag.OnMove then safeCall(S.ActiveDrag.OnMove, input.Position) end
+		if not ActiveDrag then return end
+		local match = (input == ActiveDrag.Input) or (ActiveDrag.Input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)
+		if match and ActiveDrag.OnMove then safeCall(ActiveDrag.OnMove, input.Position) end
 	end))
 
 	track(UserInputService.InputEnded:Connect(function(input)
-		if not S.ActiveDrag then return end
-		local match = (input == S.ActiveDrag.Input) or (S.ActiveDrag.Input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1)
+		if not ActiveDrag then return end
+		local match = (input == ActiveDrag.Input) or (ActiveDrag.Input.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1)
 		if match then cancelActiveDrag() end
 	end))
 
@@ -1105,7 +1070,7 @@ function Library:CreateWindow(config)
 
 	local function makeDraggableHUD(frame, onTap)
 		track(frame.InputBegan:Connect(function(input)
-			if S.ActiveDrag then return end
+			if ActiveDrag then return end
 			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 			local startPos = input.Position
 			local b = getBounds()
@@ -1129,9 +1094,8 @@ function Library:CreateWindow(config)
 		end))
 	end
 
-	--// Live Watermark (Crisp 2px Corner + Avatar / User / FPS / Ping / Mem / Clock)
-	local Wm = {}
-	Wm.Frame = create("Frame", {
+	--// Live Watermark (Crisp 2px Corner)
+	local WatermarkFrame = create("Frame", {
 		Name = "Watermark",
 		Size = UDim2.fromOffset(0, 22),
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -1141,189 +1105,155 @@ function Library:CreateWindow(config)
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		Active = true,
-		Visible = S.WatermarkEnabled,
+		Visible = WatermarkEnabled,
 		ZIndex = 22,
 	}, ScreenGui)
-	Sc.Hud.Parent = Wm.Frame
-	addCorner(Wm.Frame, 2)
-	Wm.Outer, Wm.Inline = applyDoubleBorder(Wm.Frame, Theme.Outline, Theme.Inline, 2)
+	HudScale.Parent = WatermarkFrame
+	addCorner(WatermarkFrame, 2)
+	local wmOuter, wmInline = applyDoubleBorder(WatermarkFrame, Theme.Outline, Theme.Inline, 2)
 
-	Wm.TopBar = create("Frame", {
+	local wmTopBar = create("Frame", {
 		Name = "_AccentLine",
 		Size = UDim2.new(1, -2, 0, 2),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 23,
-	}, Wm.Frame)
-	addCorner(Wm.TopBar, 1)
-	Wm.Grad = addGradient(Wm.TopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
+	}, WatermarkFrame)
+	addCorner(wmTopBar, 1)
+	local wmGrad = addGradient(wmTopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
 
-	Wm.Content = create("Frame", {
-		Name = "WatermarkContent",
+	local wmLabel = registerText(create("TextLabel", {
+		Name = "WatermarkText",
 		Size = UDim2.new(0, 0, 1, -2),
 		Position = UDim2.fromOffset(0, 2),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		ZIndex = 23,
-	}, Wm.Frame)
-	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, Wm.Content)
-	create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Padding = UDim.new(0, 6),
-	}, Wm.Content)
-
-	Wm.Avatar = create("ImageLabel", {
-		Name = "WatermarkAvatar",
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = Theme.Element,
-		BorderSizePixel = 0,
-		Image = (LocalPlayer and LocalPlayer.UserId) and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=48&h=48") or "",
-		Visible = S.WatermarkItems.Avatar == true,
-		LayoutOrder = 1,
-		ZIndex = 23,
-	}, Wm.Content)
-	addCorner(Wm.Avatar, 2)
-
-	Wm.Label = registerText(create("TextLabel", {
-		Name = "WatermarkText",
-		Size = UDim2.new(0, 0, 1, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		RichText = true,
 		Text = "",
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
-		LayoutOrder = 2,
+		TextSize = CurrentTextSize,
 		ZIndex = 23,
-	}, Wm.Content))
+	}, WatermarkFrame))
+	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wmLabel)
 
 	local playerDisplay = (LocalPlayer and LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName) or (LocalPlayer and LocalPlayer.Name) or "Player"
 	local function updateWatermarkText()
-		Wm.Avatar.Visible = (S.WatermarkItems.Avatar == true)
+		local ping = getRealPingMs()
 		local sep = string.format(' <font color="%s">|</font> ', colorToHex(Theme.TextDim))
-		local parts = { formatTitleRichText(S.TitleText, Theme.Accent) }
-		if S.WatermarkItems.User then table.insert(parts, escapeRichText(playerDisplay)) end
-		if S.WatermarkItems.FPS then table.insert(parts, tostring(S.CurrentFps) .. " fps") end
-		if S.WatermarkItems.Ping then table.insert(parts, tostring(getRealPingMs()) .. " ms") end
-		if S.WatermarkItems.Mem then table.insert(parts, tostring(getMemoryMb()) .. " mb") end
-		if S.WatermarkItems.Clock then table.insert(parts, os.date("%H:%M:%S")) end
-		Wm.Label.Text = table.concat(parts, sep)
+		wmLabel.Text = formatTitleRichText(TitleText, Theme.Accent)
+			.. sep .. escapeRichText(playerDisplay)
+			.. sep .. tostring(currentFps) .. " fps"
+			.. sep .. tostring(ping) .. " ms"
 	end
 
 	bindTheme(function(T)
-		Wm.Frame.BackgroundColor3 = T.Background
-		Wm.Outer.Color = T.Outline
-		Wm.Inline.Color = T.Inline
-		Wm.Avatar.BackgroundColor3 = T.Element
-		setThreeStopGradient(Wm.Grad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
-		Wm.Label.TextColor3 = T.TextBright
+		WatermarkFrame.BackgroundColor3 = T.Background
+		wmOuter.Color = T.Outline
+		wmInline.Color = T.Inline
+		setThreeStopGradient(wmGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
+		wmLabel.TextColor3 = T.TextBright
 		updateWatermarkText()
 	end)
-	makeDraggableHUD(Wm.Frame)
+	makeDraggableHUD(WatermarkFrame)
 
 	task.spawn(function()
-		while not S.Destroyed do
-			if S.WatermarkEnabled and Wm.Frame.Parent then updateWatermarkText() end
+		while not Destroyed do
+			if WatermarkEnabled and WatermarkFrame.Parent then updateWatermarkText() end
 			task.wait(0.5)
 		end
 	end)
 
 	--// Floating Keybind List (Crisp 2px Corner)
-	local Kb = {}
-	Kb.Frame = create("Frame", {
+	local KeybindListFrame = create("Frame", {
 		Name = "KeybindList",
 		Size = UDim2.fromOffset(162, 24),
 		Position = UDim2.fromOffset(12, 48),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = S.KeybindBgAlpha,
+		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		Active = true,
-		Visible = S.KeybindListEnabled,
+		Visible = KeybindListEnabled,
 		ZIndex = 21,
 	}, ScreenGui)
-	Sc.Kb.Parent = Kb.Frame
-	addCorner(Kb.Frame, 2)
-	Kb.Outer, Kb.Inline = applyDoubleBorder(Kb.Frame, Theme.Outline, Theme.Inline, 2)
+	KbScale.Parent = KeybindListFrame
+	addCorner(KeybindListFrame, 2)
+	local kbOuter, kbInline = applyDoubleBorder(KeybindListFrame, Theme.Outline, Theme.Inline, 2)
 
-	Kb.TopBar = create("Frame", {
+	local kbTopBar = create("Frame", {
 		Size = UDim2.new(1, -2, 0, 2),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 22,
-	}, Kb.Frame)
-	addCorner(Kb.TopBar, 1)
-	Kb.Grad = addGradient(Kb.TopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
+	}, KeybindListFrame)
+	addCorner(kbTopBar, 1)
+	local kbGrad = addGradient(kbTopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
 
-	Kb.Title = registerText(create("TextLabel", {
+	local kbTitle = registerText(create("TextLabel", {
 		Size = UDim2.new(1, -14, 0, 20),
 		Position = UDim2.fromOffset(7, 3),
 		BackgroundTransparency = 1,
 		Text = "Keybinds",
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 22,
-	}, Kb.Frame))
+	}, KeybindListFrame))
 
-	Kb.Divider = create("Frame", {
+	local kbDivider = create("Frame", {
 		Size = UDim2.new(1, -10, 0, 1),
 		Position = UDim2.fromOffset(5, 23),
 		BackgroundColor3 = Theme.Divider,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 22,
-	}, Kb.Frame)
+	}, KeybindListFrame)
 
-	Kb.Body = create("Frame", {
+	local kbBody = create("Frame", {
 		Name = "ListBody",
 		Size = UDim2.new(1, -12, 0, 0),
 		Position = UDim2.fromOffset(6, 27),
 		BackgroundTransparency = 1,
 		ZIndex = 22,
-	}, Kb.Frame)
-	create("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, Kb.Body)
+	}, KeybindListFrame)
+	create("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, kbBody)
 
 	bindTheme(function(T)
-		Kb.Frame.BackgroundColor3 = T.Background
-		Kb.Frame.BackgroundTransparency = S.KeybindBgAlpha
-		Kb.Outer.Color = T.Outline
-		Kb.Inline.Color = T.Inline
-		setThreeStopGradient(Kb.Grad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
-		Kb.Title.TextColor3 = T.TextBright
-		Kb.Divider.BackgroundColor3 = T.Divider
+		KeybindListFrame.BackgroundColor3 = T.Background
+		kbOuter.Color = T.Outline
+		kbInline.Color = T.Inline
+		setThreeStopGradient(kbGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
+		kbTitle.TextColor3 = T.TextBright
+		kbDivider.BackgroundColor3 = T.Divider
 		if refreshKeybindListUI then refreshKeybindListUI() end
 	end)
-	makeDraggableHUD(Kb.Frame)
+	makeDraggableHUD(KeybindListFrame)
 
 	refreshKeybindListUI = function()
-		for _, child in ipairs(Kb.Body:GetChildren()) do
+		for _, child in ipairs(kbBody:GetChildren()) do
 			if child:IsA("GuiObject") then child:Destroy() end
 		end
-		Kb.Frame.BackgroundTransparency = S.KeybindBgAlpha
-		if not S.KeybindListEnabled then Kb.Frame.Visible = false; return end
+		if not KeybindListEnabled then KeybindListFrame.Visible = false; return end
 		local shown = 0
-		local rowH = math.max(14, S.CurrentTextSize + 4)
-		for _, info in ipairs(S.KeybindEntries) do
+		local rowH = math.max(14, CurrentTextSize + 4)
+		for _, info in ipairs(KeybindEntries) do
 			local key = info.GetKey()
-			local active = info.IsActive and info.IsActive() or false
-			if key ~= nil and (not S.KeybindShowOnly or active) then
+			if key ~= nil then
+				local active = info.IsActive and info.IsActive() or false
 				local keyStr = "[" .. formatKeyName(key) .. "]"
-				local keyW = measureTextWidth(keyStr, S.CurrentTextSize, Theme.FontBold) + 4
+				local keyW = measureTextWidth(keyStr, CurrentTextSize, Theme.FontBold) + 4
 				shown += 1
-				local row = create("Frame", { Size = UDim2.new(1, 0, 0, rowH), BackgroundTransparency = 1, LayoutOrder = shown, ZIndex = 22 }, Kb.Body)
+				local row = create("Frame", { Size = UDim2.new(1, 0, 0, rowH), BackgroundTransparency = 1, LayoutOrder = shown, ZIndex = 22 }, kbBody)
 				create("TextLabel", {
 					Size = UDim2.new(1, -(keyW + 4), 1, 0),
 					BackgroundTransparency = 1,
 					Text = info.Name,
 					TextColor3 = active and Theme.TextBright or Theme.TextDim,
 					FontFace = Theme.FontBold,
-					TextSize = S.CurrentTextSize,
+					TextSize = CurrentTextSize,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					ZIndex = 22,
@@ -1336,27 +1266,27 @@ function Library:CreateWindow(config)
 					Text = keyStr,
 					TextColor3 = active and Theme.Accent or Theme.TextDim,
 					FontFace = Theme.FontBold,
-					TextSize = S.CurrentTextSize,
+					TextSize = CurrentTextSize,
 					TextXAlignment = Enum.TextXAlignment.Right,
 					ZIndex = 22,
 				}, row)
 			end
 		end
 		if shown == 0 then
-			Kb.Divider.Visible = false
-			Kb.Body.Size = UDim2.new(1, -12, 0, 0)
-			Kb.Frame.Size = UDim2.fromOffset(162, 24)
-			Kb.Frame.Visible = false
+			kbDivider.Visible = false
+			kbBody.Size = UDim2.new(1, -12, 0, 0)
+			KeybindListFrame.Size = UDim2.fromOffset(162, 24)
+			KeybindListFrame.Visible = false
 		else
-			Kb.Divider.Visible = true
+			kbDivider.Visible = true
 			local bh = shown * rowH + math.max(0, shown - 1) * 3
-			Kb.Body.Size = UDim2.new(1, -12, 0, bh)
-			Kb.Frame.Size = UDim2.fromOffset(162, 32 + bh)
-			Kb.Frame.Visible = true
+			kbBody.Size = UDim2.new(1, -12, 0, bh)
+			KeybindListFrame.Size = UDim2.fromOffset(162, 32 + bh)
+			KeybindListFrame.Visible = true
 		end
 	end
 
-	--// Floating Mobile Toggle Button
+	--// Floating Mobile Toggle Button (No press animation)
 	local FloatBtn = registerText(create("TextButton", {
 		Name = "FloatingMenuBtn",
 		Size = UDim2.fromOffset(74, 27),
@@ -1366,25 +1296,25 @@ function Library:CreateWindow(config)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		RichText = true,
-		Text = formatTitleRichText(S.TitleText, Theme.Accent),
+		Text = formatTitleRichText(TitleText, Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		ZIndex = 24,
 	}, ScreenGui))
-	Sc.Float.Parent = FloatBtn
+	FloatScale.Parent = FloatBtn
 	addCorner(FloatBtn, 6)
 	local floatStroke = addStroke(FloatBtn, Theme.Inline, 1, 0.25)
 	bindTheme(function(T)
 		FloatBtn.BackgroundColor3 = T.Background
 		FloatBtn.TextColor3 = T.TextBright
-		FloatBtn.Text = formatTitleRichText(S.TitleText, T.Accent)
+		FloatBtn.Text = formatTitleRichText(TitleText, T.Accent)
 		floatStroke.Color = T.Inline
 	end)
 
 	local function clampFloatBtn()
 		local b = getBounds()
-		local fw, fh = FloatBtn.Size.X.Offset * S.FloatBaseScale, FloatBtn.Size.Y.Offset * S.FloatBaseScale
+		local fw, fh = FloatBtn.Size.X.Offset * FloatBaseScale, FloatBtn.Size.Y.Offset * FloatBaseScale
 		FloatBtn.Position = UDim2.fromOffset(
 			math.clamp(FloatBtn.Position.X.Offset, 4, math.max(4, b.X - fw - 4)),
 			math.clamp(FloatBtn.Position.Y.Offset, 4, math.max(4, b.Y - fh - 4))
@@ -1394,7 +1324,7 @@ function Library:CreateWindow(config)
 	--// MainFrame
 	local MainFrame = create("Frame", {
 		Name = "MainFrame",
-		Size = UDim2.fromOffset(S.BaseWidth, S.BaseHeight),
+		Size = UDim2.fromOffset(BaseWidth, BaseHeight),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = Theme.Background,
@@ -1403,16 +1333,14 @@ function Library:CreateWindow(config)
 		Active = true,
 		ZIndex = 10,
 	}, ScreenGui)
-	Sc.Main.Parent = MainFrame
+	MainScale.Parent = MainFrame
 	addCorner(MainFrame, 4)
-	do
-		local mainOuter, mainInline = applyDoubleBorder(MainFrame, Theme.Outline, Theme.Inline, 4)
-		bindTheme(function(T)
-			MainFrame.BackgroundColor3 = T.Background
-			mainOuter.Color = T.Outline
-			mainInline.Color = T.Inline
-		end)
-	end
+	local mainOuterStroke, mainInlineStroke = applyDoubleBorder(MainFrame, Theme.Outline, Theme.Inline, 4)
+	bindTheme(function(T)
+		MainFrame.BackgroundColor3 = T.Background
+		mainOuterStroke.Color = T.Outline
+		mainInlineStroke.Color = T.Inline
+	end)
 
 	--// ROW 1: Header Bar
 	local HeaderBar = create("Frame", { Name = "HeaderBar", Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 4), BackgroundTransparency = 1, Active = true, ZIndex = 12 }, MainFrame)
@@ -1421,17 +1349,17 @@ function Library:CreateWindow(config)
 		Size = UDim2.fromOffset(195, 30),
 		BackgroundTransparency = 1,
 		RichText = true,
-		Text = formatTitleRichText(S.TitleText, Theme.Accent),
+		Text = formatTitleRichText(TitleText, Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBoldItalic,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Active = true,
 	}, HeaderBar))
 	bindTheme(function(T)
 		TitleLabel.TextColor3 = T.TextBright
-		TitleLabel.Text = formatTitleRichText(S.TitleText, T.Accent)
+		TitleLabel.Text = formatTitleRichText(TitleText, T.Accent)
 	end)
 
 	local TabScroll = create("ScrollingFrame", {
@@ -1457,7 +1385,7 @@ function Library:CreateWindow(config)
 	local function bindSmartRightAlign(scrollFrame, listLayout)
 		local function update()
 			if scrollFrame.AbsoluteSize.X <= 0 then return end
-			local s = math.max(0.01, Sc.Main.Scale)
+			local s = math.max(0.01, MainScale.Scale)
 			local contentW = listLayout.AbsoluteContentSize.X / s
 			local viewW = scrollFrame.AbsoluteSize.X / s
 			if contentW <= viewW then
@@ -1470,7 +1398,7 @@ function Library:CreateWindow(config)
 		end
 		track(listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(update))
 		track(scrollFrame:GetPropertyChangedSignal("AbsoluteSize"):Connect(update))
-		table.insert(S.ResizeUpdaters, update)
+		table.insert(ResizeUpdaters, update)
 		registerTextFit(update)
 		task.defer(update)
 	end
@@ -1493,7 +1421,7 @@ function Library:CreateWindow(config)
 		PlaceholderColor3 = Theme.TextDim,
 		TextColor3 = Theme.TextMain,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
 		ClipsDescendants = true,
@@ -1506,7 +1434,7 @@ function Library:CreateWindow(config)
 		Text = "×",
 		TextColor3 = Theme.TextDim,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		Visible = false,
 	}, SearchFrame))
 
@@ -1526,7 +1454,7 @@ function Library:CreateWindow(config)
 
 	--// ROW 3: Breadcrumb & SubTabs
 	local SubHeader = create("Frame", { Name = "SubHeader", Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 68), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 12 }, MainFrame)
-	local BreadcrumbLabel = registerText(create("TextLabel", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, SubHeader))
+	local BreadcrumbLabel = registerText(create("TextLabel", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, SubHeader))
 	local SubTabHolder = create("Frame", { Size = UDim2.new(1, -225, 1, 0), Position = UDim2.fromOffset(225, 0), BackgroundTransparency = 1 }, SubHeader)
 	local Div2 = create("Frame", { Size = UDim2.new(1, -2, 0, 1), Position = UDim2.fromOffset(1, 98), BackgroundColor3 = Theme.Divider, BorderSizePixel = 0, ZIndex = 12 }, MainFrame)
 
@@ -1537,23 +1465,25 @@ function Library:CreateWindow(config)
 	end)
 
 	--// Body Area
-	local PAGE_WIDTH = S.BaseWidth - 4
+	local PAGE_WIDTH = BaseWidth - 4
 	local BodyArea = create("Frame", { Name = "BodyArea", Size = UDim2.new(1, -4, 1, -101), Position = UDim2.fromOffset(2, 99), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 11 }, MainFrame)
-	local EmptySearchLabel = registerText(create("TextLabel", { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.new(0, 10, 0.5, -16), BackgroundTransparency = 1, Text = "No matching options", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, Visible = false, ZIndex = 15 }, BodyArea))
+	local EmptySearchLabel = registerText(create("TextLabel", { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.new(0, 10, 0.5, -16), BackgroundTransparency = 1, Text = "No matching options", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = CurrentTextSize, Visible = false, ZIndex = 15 }, BodyArea))
 	bindTheme(function(T) EmptySearchLabel.TextColor3 = T.TextDim end)
 
 	--// Horizontal Page Carousel
-	local Slide = { Active = {}, SkipFirst = false, BreadX = 0, BreadV = 0, BreadA = 0 }
+	local ActivePageSlides = {}
+	local skipFirstSlideStep = false
+	local breadX, breadV, breadAlpha = 0, 0, 0
 
 	local function flushPageSlides()
 		removeSpring("PageSlide")
 		removeSpring("BreadcrumbSlide")
-		Slide.SkipFirst = false
-		for scroll in pairs(Slide.Active) do
+		skipFirstSlideStep = false
+		for scroll in pairs(ActivePageSlides) do
 			if scroll and scroll.Parent then scroll.Position = UDim2.fromOffset(0, 0) end
 		end
-		table.clear(Slide.Active)
-		Slide.BreadX, Slide.BreadV, Slide.BreadA = 0, 0, 0
+		table.clear(ActivePageSlides)
+		breadX, breadV, breadAlpha = 0, 0, 0
 		BreadcrumbLabel.Position = UDim2.fromOffset(0, 0)
 		BreadcrumbLabel.TextTransparency = 0
 		for _, t in ipairs(Window.Tabs) do
@@ -1562,39 +1492,54 @@ function Library:CreateWindow(config)
 				local isPageActive = isTabActive and (sub == t.ActiveSubTab)
 				sub.Scroll.Visible = isPageActive
 				sub.Scroll.Position = UDim2.fromOffset(0, 0)
-				if isPageActive then S.ActiveScrollLockRef = sub.Scroll end
+				if isPageActive then ActiveScrollLockRef = sub.Scroll end
 			end
 		end
+	end
+
+	local function startBreadcrumbSlide(dir)
+		breadX, breadV, breadAlpha = dir * 12, 0, 0.60
+		BreadcrumbLabel.Position = UDim2.fromOffset(math.round(breadX), 0)
+		BreadcrumbLabel.TextTransparency = breadAlpha
+		addSpring("BreadcrumbSlide", function(dt)
+			breadX, breadV = stepCriticalSpring(breadX, breadV, 0, 22, dt)
+			breadAlpha = math.max(0, breadAlpha - dt * 3.8)
+			local done = math.abs(breadX) < 0.2 and math.abs(breadV) < 1 and breadAlpha <= 0.005
+			if done then breadX, breadV, breadAlpha = 0, 0, 0 end
+			BreadcrumbLabel.Position = UDim2.fromOffset(math.round(breadX), 0)
+			BreadcrumbLabel.TextTransparency = breadAlpha
+			return done
+		end)
 	end
 
 	local function startPageSlide(oldScroll, newScroll, dir)
 		if not newScroll then return end
 		if not oldScroll or oldScroll == newScroll or dir == 0 then flushPageSlides(); return end
-		local wasIdle = (next(Slide.Active) == nil)
-		for s in pairs(Slide.Active) do
+		local wasIdle = (next(ActivePageSlides) == nil)
+		for s in pairs(ActivePageSlides) do
 			if s ~= oldScroll and s ~= newScroll then
 				if s and s.Parent then s.Visible = false; s.Position = UDim2.fromOffset(0, 0) end
-				Slide.Active[s] = nil
+				ActivePageSlides[s] = nil
 			end
 		end
-		local oldState = Slide.Active[oldScroll]
+		local oldState = ActivePageSlides[oldScroll]
 		oldScroll.Visible = true
 		oldScroll.Position = UDim2.fromOffset(math.round((oldState and oldState.curr or 0) * PAGE_WIDTH), 0)
-		Slide.Active[oldScroll] = { curr = oldState and oldState.curr or 0, vel = oldState and oldState.vel or 0, target = -dir, hideOnDone = true }
+		ActivePageSlides[oldScroll] = { curr = oldState and oldState.curr or 0, vel = oldState and oldState.vel or 0, target = -dir, hideOnDone = true }
 
-		local newState = Slide.Active[newScroll]
+		local newState = ActivePageSlides[newScroll]
 		newScroll.Visible = true
 		newScroll.Position = UDim2.fromOffset(math.round((newState and newState.curr or dir) * PAGE_WIDTH), 0)
-		Slide.Active[newScroll] = { curr = newState and newState.curr or dir, vel = newState and newState.vel or 0, target = 0, hideOnDone = false }
+		ActivePageSlides[newScroll] = { curr = newState and newState.curr or dir, vel = newState and newState.vel or 0, target = 0, hideOnDone = false }
 
-		S.ActiveScrollLockRef = newScroll
-		if wasIdle then Slide.SkipFirst = true end
+		ActiveScrollLockRef = newScroll
+		if wasIdle then skipFirstSlideStep = true end
 
 		addSpring("PageSlide", function(dt)
-			if Slide.SkipFirst then Slide.SkipFirst = false; return false end
-			for scroll, st in pairs(Slide.Active) do
+			if skipFirstSlideStep then skipFirstSlideStep = false; return false end
+			for scroll, st in pairs(ActivePageSlides) do
 				if not scroll or not scroll.Parent then
-					Slide.Active[scroll] = nil
+					ActivePageSlides[scroll] = nil
 				else
 					st.curr, st.vel = stepCriticalSpring(st.curr, st.vel, st.target, 21, dt)
 					local done = math.abs(st.target - st.curr) < 0.0018 and math.abs(st.vel) < 0.02
@@ -1602,27 +1547,15 @@ function Library:CreateWindow(config)
 						st.curr, st.vel = st.target, 0
 						if st.hideOnDone then scroll.Visible = false end
 						scroll.Position = UDim2.fromOffset(0, 0)
-						Slide.Active[scroll] = nil
+						ActivePageSlides[scroll] = nil
 					else
 						scroll.Position = UDim2.fromOffset(math.round(st.curr * PAGE_WIDTH), 0)
 					end
 				end
 			end
-			return next(Slide.Active) == nil
+			return next(ActivePageSlides) == nil
 		end)
-
-		Slide.BreadX, Slide.BreadV, Slide.BreadA = dir * 12, 0, 0.60
-		BreadcrumbLabel.Position = UDim2.fromOffset(math.round(Slide.BreadX), 0)
-		BreadcrumbLabel.TextTransparency = Slide.BreadA
-		addSpring("BreadcrumbSlide", function(dt)
-			Slide.BreadX, Slide.BreadV = stepCriticalSpring(Slide.BreadX, Slide.BreadV, 0, 22, dt)
-			Slide.BreadA = math.max(0, Slide.BreadA - dt * 3.8)
-			local done = math.abs(Slide.BreadX) < 0.2 and math.abs(Slide.BreadV) < 1 and Slide.BreadA <= 0.005
-			if done then Slide.BreadX, Slide.BreadV, Slide.BreadA = 0, 0, 0 end
-			BreadcrumbLabel.Position = UDim2.fromOffset(math.round(Slide.BreadX), 0)
-			BreadcrumbLabel.TextTransparency = Slide.BreadA
-			return done
-		end)
+		startBreadcrumbSlide(dir)
 	end
 
 	--// Global Click Catcher
@@ -1636,18 +1569,11 @@ function Library:CreateWindow(config)
 		ZIndex = 90,
 	}, ScreenGui)
 
-	--// ColorPicker Popup (grouped in Cp table to keep locals low)
-	local Cp = {
-		Size = Vector2.new(212, 207),
-		FadeVal = 1,
-		LastHex = "#70729E",
-		CurH = 0, CurS = 1, CurV = 1, CurA = 1,
-		TgtH = 0, TgtS = 1, TgtV = 1, TgtA = 1,
-		AlphaStops = { { 0, 1 }, { 0.25, 0.72 }, { 0.5, 0.36 }, { 0.75, 0.10 }, { 1, 0 } },
-	}
-	Cp.Popup = create("Frame", {
+	--// ColorPicker Popup (ZIndex 115+)
+	local POPUP_SIZE = Vector2.new(212, 207)
+	local ColorPopup = create("Frame", {
 		Name = "ColorPickerPopup",
-		Size = UDim2.fromOffset(Cp.Size.X, Cp.Size.Y),
+		Size = UDim2.fromOffset(POPUP_SIZE.X, POPUP_SIZE.Y),
 		BackgroundColor3 = Theme.Background,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -1655,94 +1581,97 @@ function Library:CreateWindow(config)
 		Visible = false,
 		ZIndex = 115,
 	}, ScreenGui)
-	Sc.Popup.Parent = Cp.Popup
-	addCorner(Cp.Popup, 4)
-	Cp.OuterStroke, Cp.InlineStroke = applyDoubleBorder(Cp.Popup, Theme.Outline, Theme.Inline, 4, 1)
-	Cp.OuterStroke.Transparency = 1
+	PopupScale.Parent = ColorPopup
+	addCorner(ColorPopup, 4)
+	local colorOuterStroke, colorInlineStroke = applyDoubleBorder(ColorPopup, Theme.Outline, Theme.Inline, 4, 1)
+	colorOuterStroke.Transparency = 1
 
-	Cp.SVBox = create("Frame", { Size = UDim2.fromOffset(164, 140), Position = UDim2.fromOffset(9, 9), BackgroundColor3 = Color3.fromHSV(0, 1, 1), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, Cp.Popup)
-	addCorner(Cp.SVBox, 3)
-	Cp.SVStroke = addStroke(Cp.SVBox, Theme.Inline, 1, 0)
-	Cp.SatGrad = addGradient(create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 118 }, Cp.SVBox), { Color3.new(1, 1, 1), Color3.new(1, 1, 1) }, 0, { 0, 1 })
-	Cp.ValGrad = addGradient(create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 119 }, Cp.SVBox), { Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, 90, { 1, 0 })
-	Cp.SVCursor = create("Frame", { Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0), BackgroundTransparency = 1, ZIndex = 120 }, Cp.SVBox)
-	addCorner(Cp.SVCursor, 99)
-	Cp.SVCursorStroke = addStroke(Cp.SVCursor, Color3.new(1, 1, 1), 1.4, 0)
+	local SVBox = create("Frame", { Size = UDim2.fromOffset(164, 140), Position = UDim2.fromOffset(9, 9), BackgroundColor3 = Color3.fromHSV(0, 1, 1), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, ColorPopup)
+	addCorner(SVBox, 3)
+	local svStroke = addStroke(SVBox, Theme.Inline, 1, 0)
+	local SatOverlay = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 118 }, SVBox)
+	local satGrad = addGradient(SatOverlay, { Color3.new(1, 1, 1), Color3.new(1, 1, 1) }, 0, { 0, 1 })
+	local ValOverlay = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 119 }, SVBox)
+	local valGrad = addGradient(ValOverlay, { Color3.new(0, 0, 0), Color3.new(0, 0, 0) }, 90, { 1, 0 })
+	local SVCursor = create("Frame", { Size = UDim2.fromOffset(8, 8), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0), BackgroundTransparency = 1, ZIndex = 120 }, SVBox)
+	addCorner(SVCursor, 99)
+	local svCursorStroke = addStroke(SVCursor, Color3.new(1, 1, 1), 1.4, 0)
 
-	Cp.HueBar = create("Frame", { Size = UDim2.fromOffset(20, 140), Position = UDim2.fromOffset(182, 9), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, Cp.Popup)
-	addCorner(Cp.HueBar, 3)
-	Cp.HueStroke = addStroke(Cp.HueBar, Theme.Inline, 1, 0)
-	addGradient(Cp.HueBar, {
+	local HueBar = create("Frame", { Size = UDim2.fromOffset(20, 140), Position = UDim2.fromOffset(182, 9), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, ColorPopup)
+	addCorner(HueBar, 3)
+	local hueStroke = addStroke(HueBar, Theme.Inline, 1, 0)
+	addGradient(HueBar, {
 		Color3.fromRGB(255, 0, 0), Color3.fromRGB(255, 255, 0), Color3.fromRGB(0, 255, 0),
 		Color3.fromRGB(0, 255, 255), Color3.fromRGB(0, 0, 255), Color3.fromRGB(255, 0, 255), Color3.fromRGB(255, 0, 0),
 	}, 90)
-	Cp.HueCursor = create("Frame", { Size = UDim2.new(1, 2, 0, 3), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 120 }, Cp.HueBar)
-	addCorner(Cp.HueCursor, 1)
-	Cp.HueCursorStroke = addStroke(Cp.HueCursor, Color3.new(0, 0, 0), 1, 0)
+	local HueCursor = create("Frame", { Size = UDim2.new(1, 2, 0, 3), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 120 }, HueBar)
+	addCorner(HueCursor, 1)
+	local hueCursorStroke = addStroke(HueCursor, Color3.new(0, 0, 0), 1, 0)
 
-	Cp.AlphaBar = create("Frame", { Size = UDim2.fromOffset(193, 12), Position = UDim2.fromOffset(9, 157), BackgroundColor3 = Color3.fromRGB(40, 40, 46), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, Cp.Popup)
-	addCorner(Cp.AlphaBar, 3)
-	Cp.AlphaStroke = addStroke(Cp.AlphaBar, Theme.Inline, 1, 0)
-	Cp.AlphaChecker = createCheckerboard(Cp.AlphaBar, S.CheckerImage, 3, 8, 117)
-	Cp.AlphaFill = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = 118 }, Cp.AlphaBar)
-	addCorner(Cp.AlphaFill, 3)
-	Cp.AlphaGrad = addGradient(Cp.AlphaFill, { Color3.new(1, 1, 1), Color3.new(1, 1, 1) }, 0)
-	Cp.AlphaGrad.Transparency = buildFadedNumberSeq(Cp.AlphaStops, 0)
-	Cp.AlphaCursor = create("Frame", { Size = UDim2.fromOffset(4, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 120 }, Cp.AlphaBar)
-	addCorner(Cp.AlphaCursor, 1)
-	Cp.AlphaCursorStroke = addStroke(Cp.AlphaCursor, Color3.new(0, 0, 0), 1, 0)
+	local AlphaBar = create("Frame", { Size = UDim2.fromOffset(193, 12), Position = UDim2.fromOffset(9, 157), BackgroundColor3 = Color3.fromRGB(40, 40, 46), BorderSizePixel = 0, ClipsDescendants = true, Active = true, ZIndex = 117 }, ColorPopup)
+	addCorner(AlphaBar, 3)
+	local alphaStroke = addStroke(AlphaBar, Theme.Inline, 1, 0)
+	local alphaChecker = createCheckerboard(AlphaBar, CheckerImage, 3, 8, 117)
+	local AlphaFill = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, ZIndex = 118 }, AlphaBar)
+	addCorner(AlphaFill, 3)
+	local ALPHA_REST_STOPS = { { 0, 1 }, { 0.25, 0.72 }, { 0.5, 0.36 }, { 0.75, 0.10 }, { 1, 0 } }
+	local alphaGrad = addGradient(AlphaFill, { Color3.new(1, 1, 1), Color3.new(1, 1, 1) }, 0)
+	alphaGrad.Transparency = buildFadedNumberSeq(ALPHA_REST_STOPS, 0)
+	local AlphaCursor = create("Frame", { Size = UDim2.fromOffset(4, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 120 }, AlphaBar)
+	addCorner(AlphaCursor, 1)
+	local alphaCursorStroke = addStroke(AlphaCursor, Color3.new(0, 0, 0), 1, 0)
 
-	Cp.HexBox = registerText(create("TextBox", {
+	local HexBox = registerText(create("TextBox", {
 		Size = UDim2.fromOffset(193, 22),
 		Position = UDim2.fromOffset(9, 176),
 		BackgroundColor3 = Theme.Element,
 		Text = "#70729E",
 		TextColor3 = Theme.TextMain,
 		FontFace = Theme.FontBold,
-		TextSize = S.CurrentTextSize,
+		TextSize = CurrentTextSize,
 		ClearTextOnFocus = false,
 		ZIndex = 117,
-	}, Cp.Popup))
-	addCorner(Cp.HexBox, 3)
-	Cp.HexStroke = addStroke(Cp.HexBox, Theme.ControlBorder, 1, 0)
+	}, ColorPopup))
+	addCorner(HexBox, 3)
+	local hexStroke = addStroke(HexBox, Theme.ControlBorder, 1, 0)
 
-	Cp.FadeFrames = { Cp.Popup, Cp.SVBox, Cp.HueBar, Cp.HueCursor, Cp.AlphaBar, Cp.AlphaCursor }
-	Cp.FadeStrokes = { Cp.OuterStroke, Cp.InlineStroke, Cp.SVStroke, Cp.SVCursorStroke, Cp.HueStroke, Cp.HueCursorStroke, Cp.AlphaStroke, Cp.AlphaCursorStroke, Cp.HexStroke }
-	Cp.FadeGrads = {
-		{ Grad = Cp.SatGrad,   Stops = { { 0, 0 }, { 1, 1 } } },
-		{ Grad = Cp.ValGrad,   Stops = { { 0, 1 }, { 1, 0 } } },
-		{ Grad = Cp.AlphaGrad, Stops = Cp.AlphaStops },
+	local COLOR_FADE_FRAMES = { ColorPopup, SVBox, HueBar, HueCursor, AlphaBar, AlphaCursor }
+	local COLOR_FADE_STROKES = { colorOuterStroke, colorInlineStroke, svStroke, svCursorStroke, hueStroke, hueCursorStroke, alphaStroke, alphaCursorStroke, hexStroke }
+	local COLOR_FADE_GRADS = {
+		{ Grad = satGrad,   Stops = { { 0, 0 }, { 1, 1 } } },
+		{ Grad = valGrad,   Stops = { { 0, 1 }, { 1, 0 } } },
+		{ Grad = alphaGrad, Stops = ALPHA_REST_STOPS },
 	}
-
+	local colorFadeVal = 1
 	local function applyColorFade(t)
 		t = math.clamp(t, 0, 1)
-		for _, fr in ipairs(Cp.FadeFrames) do fr.BackgroundTransparency = t end
-		for _, st in ipairs(Cp.FadeStrokes) do st.Transparency = t end
-		for _, entry in ipairs(Cp.FadeGrads) do entry.Grad.Transparency = buildFadedNumberSeq(entry.Stops, t) end
-		Cp.AlphaChecker.BackgroundTransparency = t
-		Cp.AlphaChecker.ImageTransparency = 0.30 + (0.70 * t)
-		Cp.HexBox.BackgroundTransparency = t
-		Cp.HexBox.TextTransparency = t
+		for _, fr in ipairs(COLOR_FADE_FRAMES) do fr.BackgroundTransparency = t end
+		for _, st in ipairs(COLOR_FADE_STROKES) do st.Transparency = t end
+		for _, entry in ipairs(COLOR_FADE_GRADS) do entry.Grad.Transparency = buildFadedNumberSeq(entry.Stops, t) end
+		alphaChecker.BackgroundTransparency = t
+		alphaChecker.ImageTransparency = 0.30 + (0.70 * t)
+		HexBox.BackgroundTransparency = t
+		HexBox.TextTransparency = t
 	end
 	applyColorFade(1)
 
+	local lastSyncedHex = "#70729E"
 	bindTheme(function(T)
-		Cp.Popup.BackgroundColor3 = T.Background
-		Cp.OuterStroke.Color = T.Outline
-		Cp.InlineStroke.Color = T.Inline
-		Cp.SVStroke.Color = T.Inline
-		Cp.HueStroke.Color = T.Inline
-		Cp.AlphaStroke.Color = T.Inline
-		Cp.HexBox.BackgroundColor3 = T.Element
-		Cp.HexBox.TextColor3 = T.TextMain
-		Cp.HexStroke.Color = Cp.HexBox:IsFocused() and T.Accent or T.ControlBorder
+		ColorPopup.BackgroundColor3 = T.Background
+		colorOuterStroke.Color = T.Outline
+		colorInlineStroke.Color = T.Inline
+		svStroke.Color = T.Inline
+		hueStroke.Color = T.Inline
+		alphaStroke.Color = T.Inline
+		HexBox.BackgroundColor3 = T.Element
+		HexBox.TextColor3 = T.TextMain
+		hexStroke.Color = HexBox:IsFocused() and T.Accent or T.ControlBorder
 	end)
-	track(Cp.HexBox.Focused:Connect(function() playTween(Cp.HexStroke, "color", 0.16, { Color = Theme.Accent }) end))
-	track(Cp.HexBox.FocusLost:Connect(function() playTween(Cp.HexStroke, "color", 0.18, { Color = Theme.ControlBorder }) end))
+	track(HexBox.Focused:Connect(function() playTween(hexStroke, "color", 0.16, { Color = Theme.Accent }) end))
+	track(HexBox.FocusLost:Connect(function() playTween(hexStroke, "color", 0.18, { Color = Theme.ControlBorder }) end))
 
-	--// Dropdown Menu (grouped in Dp table)
-	local Dp = { Refs = {}, Progress = 0, TargetW = 200, TargetH = 0, OpenDown = true, LastObj = nil }
-	Dp.Panel = create("Frame", {
+	--// Dropdown Menu (ZIndex 115+)
+	local DropPanel = create("Frame", {
 		Name = "DropdownMenu",
 		Size = UDim2.fromOffset(200, 0),
 		BackgroundColor3 = Theme.Element,
@@ -1753,12 +1682,12 @@ function Library:CreateWindow(config)
 		Visible = false,
 		ZIndex = 115,
 	}, ScreenGui)
-	Sc.Drop.Parent = Dp.Panel
-	addCorner(Dp.Panel, 4)
-	Dp.OuterStroke, Dp.InlineStroke = applyDoubleBorder(Dp.Panel, Theme.Outline, Theme.Inline, 4, 1)
-	Dp.OuterStroke.Transparency = 1
+	DropScale.Parent = DropPanel
+	addCorner(DropPanel, 4)
+	local dropOuterStroke, dropInlineStroke = applyDoubleBorder(DropPanel, Theme.Outline, Theme.Inline, 4, 1)
+	dropOuterStroke.Transparency = 1
 
-	Dp.Scroll = create("ScrollingFrame", {
+	local DropScroll = create("ScrollingFrame", {
 		Size = UDim2.new(1, -4, 0, 80),
 		Position = UDim2.fromOffset(2, 2),
 		BackgroundTransparency = 1,
@@ -1769,21 +1698,23 @@ function Library:CreateWindow(config)
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.fromOffset(0, 0),
 		ZIndex = 117,
-	}, Dp.Panel)
-	create("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, Dp.Scroll)
+	}, DropPanel)
+	create("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 1) }, DropScroll)
+
+	local dropButtonRefs, dropProgress, dropTargetW, dropTargetH, dropOpenDown, dropLastObj = {}, 0, 200, 0, true, nil
 
 	local function applyDropdownVisualFrame(eased)
 		eased = math.clamp(eased, 0, 1)
-		local h = math.max(0, math.round(Dp.TargetH * eased))
-		Dp.Panel.Size = UDim2.fromOffset(Dp.TargetW, h)
-		Dp.Panel.BackgroundTransparency = math.clamp(1 - eased * 1.15, 0, 1)
-		local shift = math.round((1 - eased) * (Dp.OpenDown and -10 or 10))
-		Dp.Scroll.Position = UDim2.fromOffset(2, 2 + shift)
-		Dp.Scroll.ScrollBarImageTransparency = 1 - eased * 0.65
-		Dp.OuterStroke.Transparency = 1 - eased
-		Dp.InlineStroke.Transparency = 1 - eased
-		local dd = Dp.LastObj
-		for _, ref in ipairs(Dp.Refs) do
+		local h = math.max(0, math.round(dropTargetH * eased))
+		DropPanel.Size = UDim2.fromOffset(dropTargetW, h)
+		DropPanel.BackgroundTransparency = math.clamp(1 - eased * 1.15, 0, 1)
+		local shift = math.round((1 - eased) * (dropOpenDown and -10 or 10))
+		DropScroll.Position = UDim2.fromOffset(2, 2 + shift)
+		DropScroll.ScrollBarImageTransparency = 1 - eased * 0.65
+		dropOuterStroke.Transparency = 1 - eased
+		dropInlineStroke.Transparency = 1 - eased
+		local dd = dropLastObj
+		for _, ref in ipairs(dropButtonRefs) do
 			ref.Button.BackgroundTransparency = 1 - eased
 			if ref.Label then ref.Label.TextTransparency = 1 - eased end
 			local bar = ref.Bar
@@ -1804,6 +1735,7 @@ function Library:CreateWindow(config)
 
 	local function styleDropdownButton(ref, isSel, animate)
 		local btn, lbl, bar = ref.Button, ref.Label, ref.Bar
+		-- Subtle faint fill on the selected dropdown option
 		local targetBg = isSel and shiftValue(Theme.Element, 0.02) or Theme.Element
 		local targetTxt = isSel and Theme.TextBright or Theme.TextValue
 		local targetPos = isSel and UDim2.fromOffset(11, 0) or UDim2.fromOffset(7, 0)
@@ -1819,7 +1751,7 @@ function Library:CreateWindow(config)
 			btn.BackgroundColor3 = targetBg
 			if lbl then lbl.TextColor3 = targetTxt; lbl.Position = targetPos end
 		end
-		if bar and Dp.Progress >= 0.99 then
+		if bar and dropProgress >= 0.99 then
 			if animate then
 				bar.Visible = true
 				playTween(bar, "alpha", 0.16, { BackgroundTransparency = isSel and 0.2 or 1, Size = isSel and UDim2.fromOffset(3, 12) or UDim2.fromOffset(3, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1832,41 +1764,56 @@ function Library:CreateWindow(config)
 	end
 
 	bindTheme(function(T)
-		Dp.Panel.BackgroundColor3 = T.Element
-		Dp.OuterStroke.Color = T.Outline
-		Dp.InlineStroke.Color = T.Inline
-		Dp.Scroll.ScrollBarImageColor3 = T.Accent
-		local activeDD = Window._openDropdown or Dp.LastObj
+		DropPanel.BackgroundColor3 = T.Element
+		dropOuterStroke.Color = T.Outline
+		dropInlineStroke.Color = T.Inline
+		DropScroll.ScrollBarImageColor3 = T.Accent
+		local activeDD = Window._openDropdown or dropLastObj
 		if activeDD then
-			for _, ref in ipairs(Dp.Refs) do styleDropdownButton(ref, activeDD:_isSelected(ref.Option), false) end
+			for _, ref in ipairs(dropButtonRefs) do styleDropdownButton(ref, activeDD:_isSelected(ref.Option), false) end
 		end
 	end)
 
+	local curH, curS, curV, curA, tgtH, tgtS, tgtV, tgtA = 0, 1, 1, 1, 0, 1, 1, 1
 	local function applyCursorVisuals(h, s, v, a)
-		Cp.SVCursor.Position = UDim2.fromScale(s, 1 - v)
-		Cp.HueCursor.Position = UDim2.fromScale(0.5, h)
-		Cp.AlphaCursor.Position = UDim2.fromScale(a, 0.5)
+		SVCursor.Position = UDim2.fromScale(s, 1 - v)
+		HueCursor.Position = UDim2.fromScale(0.5, h)
+		AlphaCursor.Position = UDim2.fromScale(a, 0.5)
+	end
+
+	local function startCursorSpring()
+		addSpring("ColorCursors", function(dt)
+			local alpha = 1 - math.exp(-30 * dt)
+			curH += (tgtH - curH) * alpha
+			curS += (tgtS - curS) * alpha
+			curV += (tgtV - curV) * alpha
+			curA += (tgtA - curA) * alpha
+			local done = math.abs(tgtH - curH) < 0.001 and math.abs(tgtS - curS) < 0.001 and math.abs(tgtV - curV) < 0.001 and math.abs(tgtA - curA) < 0.001
+			if done then curH, curS, curV, curA = tgtH, tgtS, tgtV, tgtA end
+			applyCursorVisuals(curH, curS, curV, curA)
+			return done
+		end)
 	end
 
 	local function animateColorFadeTo(opening, instant)
 		if instant then
 			removeSpring("ColorFade")
-			Cp.FadeVal = opening and 0 or 1
-			applyColorFade(Cp.FadeVal)
-			Cp.Popup.Visible = opening
+			colorFadeVal = opening and 0 or 1
+			applyColorFade(colorFadeVal)
+			ColorPopup.Visible = opening
 			return
 		end
-		if opening then Cp.Popup.Visible = true; applyColorFade(Cp.FadeVal) end
+		if opening then ColorPopup.Visible = true; applyColorFade(colorFadeVal) end
 		local duration = opening and 0.20 or 0.17
 		addSpring("ColorFade", function(dt)
 			if opening then
-				Cp.FadeVal = math.max(0, Cp.FadeVal - dt / duration)
-				applyColorFade(1 - easeOutSine(1 - Cp.FadeVal))
-				if Cp.FadeVal <= 0.001 then Cp.FadeVal = 0; applyColorFade(0); return true end
+				colorFadeVal = math.max(0, colorFadeVal - dt / duration)
+				applyColorFade(1 - easeOutSine(1 - colorFadeVal))
+				if colorFadeVal <= 0.001 then colorFadeVal = 0; applyColorFade(0); return true end
 			else
-				Cp.FadeVal = math.min(1, Cp.FadeVal + dt / duration)
-				applyColorFade(easeOutSine(Cp.FadeVal))
-				if Cp.FadeVal >= 0.999 then Cp.FadeVal = 1; applyColorFade(1); Cp.Popup.Visible = false; return true end
+				colorFadeVal = math.min(1, colorFadeVal + dt / duration)
+				applyColorFade(easeOutSine(colorFadeVal))
+				if colorFadeVal >= 0.999 then colorFadeVal = 1; applyColorFade(1); ColorPopup.Visible = false; return true end
 			end
 			return false
 		end)
@@ -1875,32 +1822,32 @@ function Library:CreateWindow(config)
 	local function animateDropdownTo(opening, instant)
 		if instant then
 			removeSpring("Dropdown")
-			Dp.Progress = opening and 1 or 0
-			applyDropdownVisualFrame(Dp.Progress)
-			Dp.Panel.Visible = opening
+			dropProgress = opening and 1 or 0
+			applyDropdownVisualFrame(dropProgress)
+			DropPanel.Visible = opening
 			return
 		end
-		if opening then Dp.Panel.Visible = true; applyDropdownVisualFrame(easeOutQuart(Dp.Progress)) end
+		if opening then DropPanel.Visible = true; applyDropdownVisualFrame(easeOutQuart(dropProgress)) end
 		local duration = opening and 0.24 or 0.19
 		addSpring("Dropdown", function(dt)
 			if opening then
-				Dp.Progress = math.min(1, Dp.Progress + dt / duration)
-				applyDropdownVisualFrame(easeOutQuart(Dp.Progress))
-				if Dp.Progress >= 0.999 then Dp.Progress = 1; applyDropdownVisualFrame(1); return true end
+				dropProgress = math.min(1, dropProgress + dt / duration)
+				applyDropdownVisualFrame(easeOutQuart(dropProgress))
+				if dropProgress >= 0.999 then dropProgress = 1; applyDropdownVisualFrame(1); return true end
 			else
-				Dp.Progress = math.max(0, Dp.Progress - dt / duration)
-				applyDropdownVisualFrame(1 - easeOutCubic(1 - Dp.Progress))
-				if Dp.Progress <= 0.001 then Dp.Progress = 0; applyDropdownVisualFrame(0); Dp.Panel.Visible = false; return true end
+				dropProgress = math.max(0, dropProgress - dt / duration)
+				applyDropdownVisualFrame(1 - easeOutCubic(1 - dropProgress))
+				if dropProgress <= 0.001 then dropProgress = 0; applyDropdownVisualFrame(0); DropPanel.Visible = false; return true end
 			end
 			return false
 		end)
 	end
 
 	local function closeColorPopup(instant)
-		if not Window._openPicker and not Cp.Popup.Visible then return end
+		if not Window._openPicker and not ColorPopup.Visible then return end
 		Window._openPicker = nil
-		if Cp.HexBox:IsFocused() then Cp.HexBox:ReleaseFocus() end
-		playTween(Cp.HexStroke, "color", 0.14, { Color = Theme.ControlBorder })
+		if HexBox:IsFocused() then HexBox:ReleaseFocus() end
+		playTween(hexStroke, "color", 0.14, { Color = Theme.ControlBorder })
 		removeSpring("ColorCursors")
 		animateColorFadeTo(false, instant)
 	end
@@ -1912,7 +1859,7 @@ function Library:CreateWindow(config)
 			if prev._stroke then playTween(prev._stroke, "color", 0.18, { Color = Theme.ControlBorder }) end
 			if prev._arrow then playTween(prev._arrow, "rot", 0.22, { Rotation = 0 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 		end
-		if not Dp.Panel.Visible and Dp.Progress <= 0 then return end
+		if not DropPanel.Visible and dropProgress <= 0 then return end
 		animateDropdownTo(false, instant)
 	end
 
@@ -1948,30 +1895,20 @@ function Library:CreateWindow(config)
 		if not picker then return end
 		local h, s, v, a = picker._h, picker._s, picker._v, picker._alpha
 		local col = Color3.fromHSV(h, s, v)
-		Cp.SVBox.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
-		Cp.AlphaFill.BackgroundColor3 = col
-		Cp.TgtH, Cp.TgtS, Cp.TgtV, Cp.TgtA = h, s, v, a
+		SVBox.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+		AlphaFill.BackgroundColor3 = col
+		tgtH, tgtS, tgtV, tgtA = h, s, v, a
 		if snapCursors then
-			Cp.CurH, Cp.CurS, Cp.CurV, Cp.CurA = h, s, v, a
+			curH, curS, curV, curA = h, s, v, a
 			applyCursorVisuals(h, s, v, a)
 			removeSpring("ColorCursors")
 		else
-			addSpring("ColorCursors", function(dt)
-				local alpha = 1 - math.exp(-30 * dt)
-				Cp.CurH += (Cp.TgtH - Cp.CurH) * alpha
-				Cp.CurS += (Cp.TgtS - Cp.CurS) * alpha
-				Cp.CurV += (Cp.TgtV - Cp.CurV) * alpha
-				Cp.CurA += (Cp.TgtA - Cp.CurA) * alpha
-				local done = math.abs(Cp.TgtH - Cp.CurH) < 0.001 and math.abs(Cp.TgtS - Cp.CurS) < 0.001 and math.abs(Cp.TgtV - Cp.CurV) < 0.001 and math.abs(Cp.TgtA - Cp.CurA) < 0.001
-				if done then Cp.CurH, Cp.CurS, Cp.CurV, Cp.CurA = Cp.TgtH, Cp.TgtS, Cp.TgtV, Cp.TgtA end
-				applyCursorVisuals(Cp.CurH, Cp.CurS, Cp.CurV, Cp.CurA)
-				return done
-			end)
+			startCursorSpring()
 		end
-		if not Cp.HexBox:IsFocused() then
+		if not HexBox:IsFocused() then
 			local hx = colorToHex(col)
-			Cp.HexBox.Text = hx
-			Cp.LastHex = hx
+			HexBox.Text = hx
+			lastSyncedHex = hx
 		end
 	end
 
@@ -1983,50 +1920,50 @@ function Library:CreateWindow(config)
 		local b = getBounds()
 		local ap, as = swatch.AbsolutePosition, swatch.AbsoluteSize
 		local pref = Vector2.new(ap.X + as.X + 6, ap.Y - 8)
-		if pref.X + Cp.Size.X * S.CurrentScale > b.X - 6 then
-			pref = Vector2.new(ap.X - Cp.Size.X * S.CurrentScale - 6, ap.Y - 8)
+		if pref.X + POPUP_SIZE.X * CurrentScale > b.X - 6 then
+			pref = Vector2.new(ap.X - POPUP_SIZE.X * CurrentScale - 6, ap.Y - 8)
 		end
-		local pos = clampPopupPos(pref, Cp.Size, S.CurrentScale, b)
-		Sc.Popup.Scale = S.CurrentScale
-		Cp.Popup.Position = UDim2.fromOffset(pos.X, pos.Y)
+		local pos = clampPopupPos(pref, POPUP_SIZE, CurrentScale, b)
+		PopupScale.Scale = CurrentScale
+		ColorPopup.Position = UDim2.fromOffset(pos.X, pos.Y)
 		syncOverlayCatcher()
 		animateColorFadeTo(true, false)
 	end
 
 	local function rebuildDropdownButtons(ddObj, menuH)
-		for _, child in ipairs(Dp.Scroll:GetChildren()) do
+		for _, child in ipairs(DropScroll:GetChildren()) do
 			if child:IsA("GuiObject") then child:Destroy() end
 		end
-		table.clear(Dp.Refs)
+		table.clear(dropButtonRefs)
 		local itemH, count = 22, #ddObj.Options
-		Dp.Scroll.Size = UDim2.new(1, -4, 0, math.max(1, menuH - 4))
-		Dp.Scroll.CanvasPosition = Vector2.new(0, 0)
+		DropScroll.Size = UDim2.new(1, -4, 0, math.max(1, menuH - 4))
+		DropScroll.CanvasPosition = Vector2.new(0, 0)
 
 		if count == 0 then
-			Dp.Scroll.CanvasSize = UDim2.fromOffset(0, itemH + 2)
-			registerText(create("TextLabel", { Size = UDim2.new(1, -4, 0, itemH), BackgroundTransparency = 1, Text = "  No items", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 118 }, Dp.Scroll))
+			DropScroll.CanvasSize = UDim2.fromOffset(0, itemH + 2)
+			registerText(create("TextLabel", { Size = UDim2.new(1, -4, 0, itemH), BackgroundTransparency = 1, Text = "  No items", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 118 }, DropScroll))
 			return
 		end
 
-		Dp.Scroll.CanvasSize = UDim2.fromOffset(0, count * (itemH + 1) + 2)
+		DropScroll.CanvasSize = UDim2.fromOffset(0, count * (itemH + 1) + 2)
 		for idx, opt in ipairs(ddObj.Options) do
-			local optBtn = create("TextButton", { Size = UDim2.new(1, -4, 0, itemH), BackgroundColor3 = Theme.Element, Text = "", AutoButtonColor = false, LayoutOrder = idx, ZIndex = 118 }, Dp.Scroll)
+			local optBtn = create("TextButton", { Size = UDim2.new(1, -4, 0, itemH), BackgroundColor3 = Theme.Element, Text = "", AutoButtonColor = false, LayoutOrder = idx, ZIndex = 118 }, DropScroll)
 			addCorner(optBtn, 3)
 			local selBar = create("Frame", { Name = "_SelBar", Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 119 }, optBtn)
 			addCorner(selBar, 99)
 			local barGrad = addGradient(selBar, { Theme.AccentGradStart, Theme.AccentGradMid, Theme.AccentGradEnd }, 90)
-			local optLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = tostring(opt), TextColor3 = Theme.TextValue, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 119 }, optBtn))
+			local optLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = tostring(opt), TextColor3 = Theme.TextValue, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 119 }, optBtn))
 
 			local ref = { Button = optBtn, Label = optLbl, Option = opt, Bar = selBar, BarGrad = barGrad }
 			styleDropdownButton(ref, ddObj:_isSelected(opt), false)
-			table.insert(Dp.Refs, ref)
+			table.insert(dropButtonRefs, ref)
 
 			optBtn.MouseEnter:Connect(function() if not ddObj:_isSelected(opt) then playTween(optBtn, "bg", 0.12, { BackgroundColor3 = shiftValue(Theme.Element, 0.015) }, Enum.EasingStyle.Quad) end end)
 			optBtn.MouseLeave:Connect(function() if not ddObj:_isSelected(opt) then playTween(optBtn, "bg", 0.14, { BackgroundColor3 = Theme.Element }, Enum.EasingStyle.Quad) end end)
 			optBtn.Activated:Connect(function()
 				ddObj:_toggleOption(opt)
 				if ddObj.Multi then
-					for _, r in ipairs(Dp.Refs) do styleDropdownButton(r, ddObj:_isSelected(r.Option), true) end
+					for _, r in ipairs(dropButtonRefs) do styleDropdownButton(r, ddObj:_isSelected(r.Option), true) end
 				else
 					closeDropdown(false)
 					syncOverlayCatcher()
@@ -2045,7 +1982,7 @@ function Library:CreateWindow(config)
 		end
 		Window._openDropdown = ddObj
 
-		if Dp.LastObj == ddObj and Dp.Panel.Visible and Dp.Progress > 0 then
+		if dropLastObj == ddObj and DropPanel.Visible and dropProgress > 0 then
 			syncOverlayCatcher()
 			if ddObj._stroke then playTween(ddObj._stroke, "color", 0.14, { Color = Theme.Accent }, Enum.EasingStyle.Quad) end
 			if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.22, { Rotation = 180 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
@@ -2053,27 +1990,27 @@ function Library:CreateWindow(config)
 			return
 		end
 
-		Dp.LastObj = ddObj
+		dropLastObj = ddObj
 		local itemH, visibleCount = 22, math.min(math.max(#ddObj.Options, 1), 6)
 		local fullH = (visibleCount * itemH) + math.max(0, visibleCount - 1) + 6
 		local b, ap, as = getBounds(), boxFrame.AbsolutePosition, boxFrame.AbsoluteSize
-		local safeScale = math.max(0.01, S.CurrentScale)
+		local safeScale = math.max(0.01, CurrentScale)
 		local menuW = math.max(110, as.X / safeScale)
 		local maxFitDown = math.max(28, (b.Y - (ap.Y + as.Y + 9)) / safeScale)
 		local maxFitUp = math.max(28, (ap.Y - 9) / safeScale)
 		local openDown = (maxFitDown >= fullH) or (maxFitDown >= maxFitUp)
 		local menuH = math.min(fullH, openDown and maxFitDown or maxFitUp)
 
-		Dp.TargetW, Dp.TargetH, Dp.OpenDown, Dp.Progress = menuW, menuH, openDown, 0
+		dropTargetW, dropTargetH, dropOpenDown, dropProgress = menuW, menuH, openDown, 0
 		rebuildDropdownButtons(ddObj, menuH)
 
-		local clampedX = math.clamp(ap.X, 6, math.max(6, b.X - menuW * S.CurrentScale - 6))
+		local clampedX = math.clamp(ap.X, 6, math.max(6, b.X - menuW * CurrentScale - 6))
 		if openDown then
-			Dp.Panel.AnchorPoint = Vector2.new(0, 0)
-			Dp.Panel.Position = UDim2.fromOffset(clampedX, ap.Y + as.Y + 3)
+			DropPanel.AnchorPoint = Vector2.new(0, 0)
+			DropPanel.Position = UDim2.fromOffset(clampedX, ap.Y + as.Y + 3)
 		else
-			Dp.Panel.AnchorPoint = Vector2.new(0, 1)
-			Dp.Panel.Position = UDim2.fromOffset(clampedX, ap.Y - 3)
+			DropPanel.AnchorPoint = Vector2.new(0, 1)
+			DropPanel.Position = UDim2.fromOffset(clampedX, ap.Y - 3)
 		end
 
 		syncOverlayCatcher()
@@ -2082,45 +2019,47 @@ function Library:CreateWindow(config)
 		animateDropdownTo(true, false)
 	end
 
-	track(Cp.SVBox.InputBegan:Connect(function(input)
-		if S.ActiveDrag then return end
-		if Cp.HexBox:IsFocused() then Cp.HexBox:ReleaseFocus() end
+	local function releaseHexSafely() if HexBox:IsFocused() then HexBox:ReleaseFocus() end end
+
+	track(SVBox.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
+		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
-			if not p or Cp.SVBox.AbsoluteSize.X <= 0 or Cp.SVBox.AbsoluteSize.Y <= 0 then return end
-			p:_setHSVA(p._h, math.clamp((pos.X - Cp.SVBox.AbsolutePosition.X) / Cp.SVBox.AbsoluteSize.X, 0, 1), 1 - math.clamp((pos.Y - Cp.SVBox.AbsolutePosition.Y) / Cp.SVBox.AbsoluteSize.Y, 0, 1), p._alpha, false)
+			if not p or SVBox.AbsoluteSize.X <= 0 or SVBox.AbsoluteSize.Y <= 0 then return end
+			p:_setHSVA(p._h, math.clamp((pos.X - SVBox.AbsolutePosition.X) / SVBox.AbsoluteSize.X, 0, 1), 1 - math.clamp((pos.Y - SVBox.AbsolutePosition.Y) / SVBox.AbsoluteSize.Y, 0, 1), p._alpha, false)
 		end, nil, true)
 	end))
-	track(Cp.HueBar.InputBegan:Connect(function(input)
-		if S.ActiveDrag then return end
-		if Cp.HexBox:IsFocused() then Cp.HexBox:ReleaseFocus() end
+	track(HueBar.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
+		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
-			if not p or Cp.HueBar.AbsoluteSize.Y <= 0 then return end
-			p:_setHSVA(math.clamp((pos.Y - Cp.HueBar.AbsolutePosition.Y) / Cp.HueBar.AbsoluteSize.Y, 0, 1), p._s, p._v, p._alpha, false)
+			if not p or HueBar.AbsoluteSize.Y <= 0 then return end
+			p:_setHSVA(math.clamp((pos.Y - HueBar.AbsolutePosition.Y) / HueBar.AbsoluteSize.Y, 0, 1), p._s, p._v, p._alpha, false)
 		end, nil, true)
 	end))
-	track(Cp.AlphaBar.InputBegan:Connect(function(input)
-		if S.ActiveDrag then return end
-		if Cp.HexBox:IsFocused() then Cp.HexBox:ReleaseFocus() end
+	track(AlphaBar.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
+		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
-			if not p or Cp.AlphaBar.AbsoluteSize.X <= 0 then return end
-			p:_setHSVA(p._h, p._s, p._v, math.clamp((pos.X - Cp.AlphaBar.AbsolutePosition.X) / Cp.AlphaBar.AbsoluteSize.X, 0, 1), false)
+			if not p or AlphaBar.AbsoluteSize.X <= 0 then return end
+			p:_setHSVA(p._h, p._s, p._v, math.clamp((pos.X - AlphaBar.AbsolutePosition.X) / AlphaBar.AbsoluteSize.X, 0, 1), false)
 		end, nil, true)
 	end))
-	track(Cp.HexBox.FocusLost:Connect(function(enterPressed)
+	track(HexBox.FocusLost:Connect(function(enterPressed)
 		local p = Window._openPicker
 		if not p then return end
-		local raw = Cp.HexBox.Text
-		if not enterPressed and raw == Cp.LastHex then return end
+		local raw = HexBox.Text
+		if not enterPressed and raw == lastSyncedHex then return end
 		local parsed = parseHex(raw)
 		if parsed then
 			local h, s, v = parsed:ToHSV()
 			p:_setHSVA(h, s, v, p._alpha, false)
-			Cp.LastHex = colorToHex(parsed)
+			lastSyncedHex = colorToHex(parsed)
 		else
-			Cp.HexBox.Text = Cp.LastHex
+			HexBox.Text = lastSyncedHex
 		end
 	end))
 
@@ -2133,7 +2072,7 @@ function Library:CreateWindow(config)
 
 		local Swatch = create("TextButton", { Name = "Swatch_" .. tostring(orderIndex or 1), Size = UDim2.fromOffset(22, 12), BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = orderIndex or 1, ZIndex = zIndexBase }, parent)
 		addCorner(Swatch, 3)
-		local CheckerBg = createCheckerboard(Swatch, S.CheckerImage, 3, 6, zIndexBase)
+		local CheckerBg = createCheckerboard(Swatch, CheckerImage, 3, 6, zIndexBase)
 		CheckerBg.Visible = (defAlpha < 0.999)
 		local Fill = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = defColor, BackgroundTransparency = 1 - defAlpha, BorderSizePixel = 0, Active = false, ZIndex = zIndexBase + 1 }, Swatch)
 		addCorner(Fill, 3)
@@ -2186,7 +2125,7 @@ function Library:CreateWindow(config)
 			Text = formatKeyName(currentKey),
 			TextColor3 = Theme.TextValue,
 			FontFace = Theme.FontBold,
-			TextSize = S.CurrentTextSize,
+			TextSize = CurrentTextSize,
 			AutoButtonColor = false,
 			LayoutOrder = orderIndex or 1,
 			ZIndex = zIndexBase,
@@ -2195,8 +2134,8 @@ function Library:CreateWindow(config)
 		local kbStroke = addStroke(KeyBtn, Theme.ControlBorder, 1, 0)
 
 		local function fitKeyWidth(textOverride)
-			local tw = measureTextWidth(textOverride or KeyBtn.Text, S.CurrentTextSize, Theme.FontBold)
-			KeyBtn.Size = UDim2.fromOffset(math.clamp(tw + 9, 18, 72), math.max(15, S.CurrentTextSize + 4))
+			local tw = measureTextWidth(textOverride or KeyBtn.Text, CurrentTextSize, Theme.FontBold)
+			KeyBtn.Size = UDim2.fromOffset(math.clamp(tw + 9, 18, 72), math.max(15, CurrentTextSize + 4))
 			if onWidthChanged then safeCall(onWidthChanged) end
 		end
 		fitKeyWidth()
@@ -2214,7 +2153,7 @@ function Library:CreateWindow(config)
 			listening = false
 			listenToken += 1
 			if listenConn then listenConn:Disconnect(); listenConn = nil end
-			if S.ActiveKeybindListener == KeyObj then S.ActiveKeybindListener = nil end
+			if ActiveKeybindListener == KeyObj then ActiveKeybindListener = nil end
 			if nextKey ~= nil then
 				currentKey = (nextKey == "None") and nil or nextKey
 				KeyObj.Value = currentKey
@@ -2223,7 +2162,7 @@ function Library:CreateWindow(config)
 				playTween(KeyBtn, "txtAlpha", 0.14, { TextTransparency = 1 }, Enum.EasingStyle.Sine)
 				playTween(kbStroke, "color", 0.22, { Color = Theme.ControlBorder }, Enum.EasingStyle.Quad)
 				task.delay(0.14, function()
-					if S.Destroyed or listening then return end
+					if Destroyed or listening then return end
 					KeyBtn.Text = formatKeyName(currentKey)
 					fitKeyWidth()
 					KeyBtn.TextColor3 = Theme.TextValue
@@ -2258,9 +2197,9 @@ function Library:CreateWindow(config)
 
 		track(KeyBtn.Activated:Connect(function()
 			if listening then stopListening(true, nil, true); return end
-			if S.ActiveKeybindListener and S.ActiveKeybindListener ~= KeyObj then S.ActiveKeybindListener:Cancel() end
+			if ActiveKeybindListener and ActiveKeybindListener ~= KeyObj then ActiveKeybindListener:Cancel() end
 			listening = true
-			S.ActiveKeybindListener = KeyObj
+			ActiveKeybindListener = KeyObj
 			listenToken += 1
 			local myTok = listenToken
 			KeyBtn.Text = "..."
@@ -2279,12 +2218,12 @@ function Library:CreateWindow(config)
 			end)
 			track(listenConn)
 			task.delay(3, function()
-				if not S.Destroyed and listening and listenToken == myTok then stopListening(true, nil, true) end
+				if not Destroyed and listening and listenToken == myTok then stopListening(true, nil, true) end
 			end)
 		end))
 
 		track(UserInputService.InputBegan:Connect(function(input, gp)
-			if gp or listening or S.ActiveKeybindListener then return end
+			if gp or listening or ActiveKeybindListener then return end
 			if currentKey and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == currentKey then
 				if onActivate then safeCall(onActivate, currentKey) end
 				safeCall(kCfg.Callback, currentKey)
@@ -2295,7 +2234,7 @@ function Library:CreateWindow(config)
 		KeyBtn.MouseLeave:Connect(function() playTween(KeyBtn, "bg", 0.16, { BackgroundColor3 = Theme.Element }, Enum.EasingStyle.Quad) end)
 
 		if not kCfg.HideInList then
-			table.insert(S.KeybindEntries, { Name = tostring(kCfg.ListName or displayName or "Keybind"), GetKey = function() return currentKey end, IsActive = getActiveState })
+			table.insert(KeybindEntries, { Name = tostring(kCfg.ListName or displayName or "Keybind"), GetKey = function() return currentKey end, IsActive = getActiveState })
 			task.defer(refreshKeybindListUI)
 		end
 		return KeyObj, KeyBtn
@@ -2310,12 +2249,12 @@ function Library:CreateWindow(config)
 		end
 
 		function TargetObj:AddLabel(text)
-			local row = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = tostring(text or ""), TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body))
+			local row = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = tostring(text or ""), TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body))
 			bindTheme(function(T) row.TextColor3 = T.TextDim end)
 			local entry = { Frame = row, Height = 16, SearchKey = string.lower(row.Text) }
 			table.insert(TargetObj.Elements, entry)
 			local function measureLabelHeight()
-				local s = math.max(0.01, Sc.Main.Scale)
+				local s = math.max(0.01, MainScale.Scale)
 				local w = (row.AbsoluteSize.X > 10) and (row.AbsoluteSize.X / s) or 190
 				local ok, sz = pcall(function()
 					local params = Instance.new("GetTextBoundsParams")
@@ -2328,7 +2267,7 @@ function Library:CreateWindow(config)
 				local h = (ok and sz) and math.max(16, math.ceil(sz.Y + 2)) or 16
 				if h ~= entry.Height then entry.Height = h; row.Size = UDim2.new(1, 0, 0, h); if onLayoutRefresh then onLayoutRefresh() end end
 			end
-			table.insert(S.ResizeUpdaters, measureLabelHeight)
+			table.insert(ResizeUpdaters, measureLabelHeight)
 			registerTextFit(measureLabelHeight)
 			task.defer(measureLabelHeight)
 			if onLayoutRefresh then onLayoutRefresh() end
@@ -2339,7 +2278,7 @@ function Library:CreateWindow(config)
 			kCfg = kCfg or {}
 			local name = kCfg.Name or kCfg.Title or "Keybind"
 			local Row = create("Frame", { Name = "Keybind_" .. name, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -66, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
+			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -66, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
 			bindTheme(function(T) lbl.TextColor3 = T.TextMain end)
 			local holder = create("Frame", { Size = UDim2.fromOffset(72, 18), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), BackgroundTransparency = 1, ZIndex = zBase + 1 }, Row)
 			create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center }, holder)
@@ -2354,7 +2293,7 @@ function Library:CreateWindow(config)
 		function TargetObj:AddButton(bCfg)
 			bCfg = bCfg or {}
 			local name = bCfg.Name or bCfg.Title or "Button"
-			local btn = registerText(create("TextButton", { Name = "Btn_" .. name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Theme.Element, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, AutoButtonColor = false, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body))
+			local btn = registerText(create("TextButton", { Name = "Btn_" .. name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Theme.Element, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, AutoButtonColor = false, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body))
 			addCorner(btn, 3)
 			local bs = addStroke(btn, Theme.ControlBorder, 1, 0)
 			local bScale = create("UIScale", { Scale = 1 }, btn)
@@ -2368,7 +2307,7 @@ function Library:CreateWindow(config)
 				bScale.Scale = 0.96
 				playTween(bScale, "scale", 0.18, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 				playTween(bs, "color", 0.08, { Color = Theme.Accent }, Enum.EasingStyle.Quad)
-				task.delay(0.15, function() if not S.Destroyed and flashToken == myTok then playTween(bs, "color", 0.18, { Color = Theme.ControlBorder }, Enum.EasingStyle.Quad) end end)
+				task.delay(0.15, function() if not Destroyed and flashToken == myTok then playTween(bs, "color", 0.18, { Color = Theme.ControlBorder }, Enum.EasingStyle.Quad) end end)
 				safeCall(bCfg.Callback)
 			end))
 			addEl(btn, 24, name)
@@ -2386,7 +2325,7 @@ function Library:CreateWindow(config)
 				local nm = bCfg.Name or "Btn"
 				table.insert(searchParts, string.lower(nm))
 				local accentCol = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.Accent
-				local btn = registerText(create("TextButton", { Name = "RowBtn_" .. nm, Size = UDim2.new(1 / count, -reduce, 1, 0), Position = UDim2.new((i - 1) / count, (i - 1) * (gap / count), 0, 0), BackgroundColor3 = Theme.Element, Text = nm, TextColor3 = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, AutoButtonColor = false, ZIndex = zBase }, row))
+				local btn = registerText(create("TextButton", { Name = "RowBtn_" .. nm, Size = UDim2.new(1 / count, -reduce, 1, 0), Position = UDim2.new((i - 1) / count, (i - 1) * (gap / count), 0, 0), BackgroundColor3 = Theme.Element, Text = nm, TextColor3 = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, AutoButtonColor = false, ZIndex = zBase }, row))
 				addCorner(btn, 3)
 				local bs = addStroke(btn, Theme.ControlBorder, 1, 0)
 				local bScale = create("UIScale", { Scale = 1 }, btn)
@@ -2400,7 +2339,7 @@ function Library:CreateWindow(config)
 					bScale.Scale = 0.95
 					playTween(bScale, "scale", 0.18, { Scale = 1 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 					playTween(bs, "color", 0.08, { Color = accentCol }, Enum.EasingStyle.Quad)
-					task.delay(0.15, function() if not S.Destroyed and flashToken == tok then playTween(bs, "color", 0.18, { Color = Theme.ControlBorder }, Enum.EasingStyle.Quad) end end)
+					task.delay(0.15, function() if not Destroyed and flashToken == tok then playTween(bs, "color", 0.18, { Color = Theme.ControlBorder }, Enum.EasingStyle.Quad) end end)
 					safeCall(bCfg.Callback)
 				end))
 			end
@@ -2412,7 +2351,7 @@ function Library:CreateWindow(config)
 			pCfg = pCfg or {}
 			local name = pCfg.Name or pCfg.Title or "Color"
 			local Row = create("Frame", { Name = "ColorRow_" .. name, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -30, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
+			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -30, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
 			bindTheme(function(T) lbl.TextColor3 = T.TextMain end)
 			local holder = create("Frame", { Size = UDim2.fromOffset(22, 12), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), BackgroundTransparency = 1, ZIndex = zBase + 1 }, Row)
 			local PickerObj = createColorSwatch(holder, pCfg, 1, zBase + 2)
@@ -2428,11 +2367,11 @@ function Library:CreateWindow(config)
 			local name = tbCfg.Name or tbCfg.Title or "Input"
 			local defText = tostring(tbCfg.Default or "")
 			local Row = create("Frame", { Name = "Textbox_" .. name, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
+			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
 			local BoxFrame = create("Frame", { Size = UDim2.new(1, 0, 0, 23), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Theme.Element, BorderSizePixel = 0, ZIndex = zBase }, Row)
 			addCorner(BoxFrame, 3)
 			local boxStroke = addStroke(BoxFrame, Theme.ControlBorder, 1, 0)
-			local Input = registerText(create("TextBox", { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = defText, PlaceholderText = tbCfg.Placeholder or "", PlaceholderColor3 = Theme.TextDim, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = tbCfg.ClearOnFocus == true, ClipsDescendants = true, ZIndex = zBase + 1 }, BoxFrame))
+			local Input = registerText(create("TextBox", { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = defText, PlaceholderText = tbCfg.Placeholder or "", PlaceholderColor3 = Theme.TextDim, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = tbCfg.ClearOnFocus == true, ClipsDescendants = true, ZIndex = zBase + 1 }, BoxFrame))
 			bindTheme(function(T)
 				lbl.TextColor3 = T.TextMain
 				BoxFrame.BackgroundColor3 = T.Element
@@ -2463,11 +2402,11 @@ function Library:CreateWindow(config)
 			if multi and type(dCfg.Default) == "table" then for _, v in ipairs(dCfg.Default) do selectedMulti[v] = true end end
 
 			local Row = create("Frame", { Name = "Dropdown_" .. name, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
+			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
 			local BoxBtn = create("TextButton", { Size = UDim2.new(1, 0, 0, 23), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Theme.Element, Text = "", AutoButtonColor = false, ZIndex = zBase }, Row)
 			addCorner(BoxBtn, 3)
 			local boxStroke = addStroke(BoxBtn, Theme.ControlBorder, 1, 0)
-			local ValueLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn))
+			local ValueLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn))
 			local arrowIcon, arrowBars = drawDownTriangle(BoxBtn, Theme.TextValue)
 			arrowIcon.ZIndex = zBase + 1
 			for _, b in ipairs(arrowBars) do b.ZIndex = zBase + 1 end
@@ -2517,12 +2456,12 @@ function Library:CreateWindow(config)
 					table.clear(selectedMulti)
 					if type(val) == "table" then for _, v in ipairs(val) do selectedMulti[v] = true end end
 					formatDisplay()
-					if Window._openDropdown == self then for _, ref in ipairs(Dp.Refs) do styleDropdownButton(ref, self:_isSelected(ref.Option), true) end end
+					if Window._openDropdown == self then for _, ref in ipairs(dropButtonRefs) do styleDropdownButton(ref, self:_isSelected(ref.Option), true) end end
 					if not silent then safeCall(dCfg.Callback, self:Get()) end
 				else
 					selectedSingle = val
 					formatDisplay()
-					if Window._openDropdown == self then for _, ref in ipairs(Dp.Refs) do styleDropdownButton(ref, self:_isSelected(ref.Option), true) end end
+					if Window._openDropdown == self then for _, ref in ipairs(dropButtonRefs) do styleDropdownButton(ref, self:_isSelected(ref.Option), true) end end
 					if not silent then safeCall(dCfg.Callback, selectedSingle) end
 				end
 			end
@@ -2568,7 +2507,7 @@ function Library:CreateWindow(config)
 			local isDraggingThis = false
 
 			local Row = create("Frame", { Name = "Slider_" .. name, Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -46, 0, 16), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
+			local lbl = registerText(create("TextLabel", { Size = UDim2.new(1, -46, 0, 16), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row))
 
 			local ValueBox = registerText(create("TextBox", {
 				Name = "ValueBox",
@@ -2581,7 +2520,7 @@ function Library:CreateWindow(config)
 				Text = formatNumber(currVal, step) .. suffix,
 				TextColor3 = Theme.TextValue,
 				FontFace = Theme.FontBold,
-				TextSize = S.CurrentTextSize,
+				TextSize = CurrentTextSize,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				ClearTextOnFocus = false,
 				TextEditable = true,
@@ -2593,9 +2532,9 @@ function Library:CreateWindow(config)
 			local vbStroke = addStroke(ValueBox, Theme.Inline, 1, 1)
 
 			local function fitValueBoxWidth(txt)
-				local tw = measureTextWidth(txt or ValueBox.Text, S.CurrentTextSize, Theme.FontBold)
+				local tw = measureTextWidth(txt or ValueBox.Text, CurrentTextSize, Theme.FontBold)
 				local w = math.clamp(tw + 10, 22, 92)
-				ValueBox.Size = UDim2.fromOffset(w, math.max(16, S.CurrentTextSize + 4))
+				ValueBox.Size = UDim2.fromOffset(w, math.max(16, CurrentTextSize + 4))
 				lbl.Size = UDim2.new(1, -(w + 6), 0, 16)
 			end
 			fitValueBoxWidth()
@@ -2664,7 +2603,7 @@ function Library:CreateWindow(config)
 			end
 			function SliderObj:Get() return self.Value end
 
-			ValueBox.MouseEnter:Connect(function() if not ValueBox:IsFocused() and not S.ActiveDrag then playTween(ValueBox, "color", 0.14, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad) end end)
+			ValueBox.MouseEnter:Connect(function() if not ValueBox:IsFocused() and not ActiveDrag then playTween(ValueBox, "color", 0.14, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad) end end)
 			ValueBox.MouseLeave:Connect(function() if not ValueBox:IsFocused() and not isDraggingThis then playTween(ValueBox, "color", 0.16, { TextColor3 = Theme.TextValue }, Enum.EasingStyle.Quad) end end)
 			track(ValueBox.Focused:Connect(function()
 				ValueBox.Text = formatNumber(SliderObj.Value, step)
@@ -2679,7 +2618,7 @@ function Library:CreateWindow(config)
 				playTween(vbStroke, "stroke", 0.16, { Transparency = 1 }, Enum.EasingStyle.Quad)
 			end))
 			track(HitZone.InputBegan:Connect(function(input)
-				if S.ActiveDrag then return end
+				if ActiveDrag then return end
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 					if ValueBox:IsFocused() then ValueBox:ReleaseFocus() end
 					local started = startDrag(input, function(pos)
@@ -2706,7 +2645,7 @@ function Library:CreateWindow(config)
 			return SliderObj
 		end
 
-		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings
+		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings (no topbar, no X button, fixed scale)
 		function TargetObj:AddToggle(tCfg)
 			tCfg = tCfg or {}
 			local name = tCfg.Name or tCfg.Title or "Toggle"
@@ -2753,7 +2692,7 @@ function Library:CreateWindow(config)
 				Text = name,
 				TextColor3 = state and Theme.TextMain or Theme.TextDim,
 				FontFace = Theme.FontBold,
-				TextSize = S.CurrentTextSize,
+				TextSize = CurrentTextSize,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				ZIndex = zBase,
@@ -2804,7 +2743,7 @@ function Library:CreateWindow(config)
 			end)
 
 			local function refreshAddonReserve()
-				local s = math.max(0.01, Sc.Main.Scale)
+				local s = math.max(0.01, MainScale.Scale)
 				local w = AddonLayout.AbsoluteContentSize.X / s
 				local res = (w > 0) and (math.ceil(w) + 6) or 2
 				Label.Size = UDim2.new(1, -(18 + res), 1, 0)
@@ -2860,10 +2799,11 @@ function Library:CreateWindow(config)
 				return KeyObj
 			end
 
+			--// Clean Sub-Settings Popup (No Topbar, No Close X Button, Pure Smooth Fade)
 			if allowSubSettings then
 				function ToggleObj:AddSubSettings(subCfg)
 					subCfg = subCfg or {}
-					local iconAsset = subCfg.Icon or S.DefaultSettingsIcon
+					local iconAsset = subCfg.Icon or DefaultSettingsIcon
 					local popW = subCfg.Width or 216
 					local maxPopH = subCfg.MaxHeight or 270
 					local popTitle = subCfg.Title or (name .. " Settings")
@@ -2879,7 +2819,7 @@ function Library:CreateWindow(config)
 						ZIndex = zBase + 3,
 					}, AddonHolder)
 
-					local PopScale = create("UIScale", { Scale = S.CurrentScale })
+					local PopScale = create("UIScale", { Scale = CurrentScale })
 					local Popup = create("Frame", {
 						Name = "SubSettingsPopup_" .. name,
 						Size = UDim2.fromOffset(popW, 120),
@@ -2900,7 +2840,7 @@ function Library:CreateWindow(config)
 						Text = popTitle,
 						TextColor3 = Theme.TextBright,
 						FontFace = Theme.FontBold,
-						TextSize = S.CurrentTextSize,
+						TextSize = CurrentTextSize,
 						TextXAlignment = Enum.TextXAlignment.Left,
 						TextTruncate = Enum.TextTruncate.AtEnd,
 						ZIndex = 97,
@@ -2978,12 +2918,12 @@ function Library:CreateWindow(config)
 						local b = getBounds()
 						local ap, as = GearBtn.AbsolutePosition, GearBtn.AbsoluteSize
 						local pref = Vector2.new(ap.X + as.X + 8, ap.Y - 6)
-						if pref.X + popW * S.CurrentScale > b.X - 6 then
-							pref = Vector2.new(ap.X - popW * S.CurrentScale - 8, ap.Y - 6)
+						if pref.X + popW * CurrentScale > b.X - 6 then
+							pref = Vector2.new(ap.X - popW * CurrentScale - 8, ap.Y - 6)
 						end
-						local pos = clampPopupPos(pref, Vector2.new(popW, Popup.Size.Y.Offset), S.CurrentScale, b)
+						local pos = clampPopupPos(pref, Vector2.new(popW, Popup.Size.Y.Offset), CurrentScale, b)
 						Popup.Position = UDim2.fromOffset(pos.X, pos.Y)
-						PopScale.Scale = S.CurrentScale
+						PopScale.Scale = CurrentScale
 
 						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.Accent }, Enum.EasingStyle.Sine)
 
@@ -3018,7 +2958,7 @@ function Library:CreateWindow(config)
 						removeSpring(springId)
 						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.TextDim }, Enum.EasingStyle.Sine)
 						if Window._openSubSettings == self then Window._openSubSettings = nil end
-						PopScale.Scale = S.CurrentScale
+						PopScale.Scale = CurrentScale
 						if instant then
 							Popup.Visible = false
 							if self._fadeSnap then applyFadeSnapshot(self._fadeSnap, 0); self._fadeSnap = nil end
@@ -3049,8 +2989,8 @@ function Library:CreateWindow(config)
 						end)
 					end
 
-					table.insert(S.ResizeUpdaters, function()
-						PopScale.Scale = S.CurrentScale
+					table.insert(ResizeUpdaters, function()
+						PopScale.Scale = CurrentScale
 						if SubObj._isOpen then SubObj:Close(true) end
 					end)
 
@@ -3104,7 +3044,7 @@ function Library:CreateWindow(config)
 
 	local function bindWindowDrag(target)
 		track(target.InputBegan:Connect(function(input)
-			if not S.IsWindowOpen or S.ActiveDrag then return end
+			if not IsWindowOpen or ActiveDrag then return end
 			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 			local startPos, b = input.Position, getBounds()
 			local baseX = MainFrame.Position.X.Scale * b.X + MainFrame.Position.X.Offset
@@ -3113,11 +3053,11 @@ function Library:CreateWindow(config)
 			startDrag(input, function(currPos)
 				local d = currPos - startPos
 				if d.Magnitude > 3 then
-					S.HasUserDraggedWindow = true
+					HasUserDraggedWindow = true
 					if not closedOnDrag then closedOnDrag = true; closeOverlays(false) end
 				end
 				MainFrame.Position = UDim2.fromOffset(baseX + d.X, baseY + d.Y)
-				clampFrameToBounds(MainFrame, S.CurrentScale)
+				clampFrameToBounds(MainFrame, CurrentScale)
 			end, nil, false)
 		end))
 	end
@@ -3130,51 +3070,32 @@ function Library:CreateWindow(config)
 
 	--// Public HUD, TextSize & Theme API
 	function Window:SetBackdropEnabled(state)
-		S.BackdropEnabled = (state == true)
-		if S.IsWindowOpen then applyBackdropFade(S.WinFadeVal) else BackdropFrame.Visible = false end
+		BackdropEnabled = (state == true)
+		if IsWindowOpen then applyBackdropFade(winFadeVal) else BackdropFrame.Visible = false end
 	end
 	function Window:SetWatermarkEnabled(state)
-		S.WatermarkEnabled = (state == true)
-		Wm.Frame.Visible = S.WatermarkEnabled
-		if S.WatermarkEnabled then updateWatermarkText() end
-	end
-	function Window:SetWatermarkItems(list)
-		table.clear(S.WatermarkItems)
-		if type(list) == "table" then
-			for _, item in ipairs(list) do
-				S.WatermarkItems[tostring(item)] = true
-			end
-		end
-		updateWatermarkText()
+		WatermarkEnabled = (state == true)
+		WatermarkFrame.Visible = WatermarkEnabled
+		if WatermarkEnabled then updateWatermarkText() end
 	end
 	function Window:SetKeybindListEnabled(state)
-		S.KeybindListEnabled = (state == true)
+		KeybindListEnabled = (state == true)
 		refreshKeybindListUI()
-	end
-	function Window:SetKeybindShowOnlyEnabled(state)
-		S.KeybindShowOnly = (state == true)
-		refreshKeybindListUI()
-	end
-	function Window:SetKeybindBackgroundTransparency(val)
-		local num = tonumber(val)
-		if not num then return end
-		S.KeybindBgAlpha = math.clamp(num, 0, 1)
-		Kb.Frame.BackgroundTransparency = S.KeybindBgAlpha
 	end
 	function Window:SetCustomTextSizeEnabled(state)
-		S.CustomTextSizeEnabled = (state == true)
+		CustomTextSizeEnabled = (state == true)
 		applyAllTextSizes()
 	end
 	function Window:SetTextSize(size)
 		local num = tonumber(size)
 		if not num then return end
-		S.CustomTextSizeValue = math.clamp(math.floor(num + 0.5), 8, 18)
-		if S.CustomTextSizeEnabled then
+		CustomTextSizeValue = math.clamp(math.floor(num + 0.5), 8, 18)
+		if CustomTextSizeEnabled then
 			applyAllTextSizes()
 		end
 	end
 	function Window:GetTextSize()
-		return S.CurrentTextSize
+		return CurrentTextSize
 	end
 	function Window:SetThemeColor(key, color, fromPicker)
 		if CoreTheme[key] == nil or typeof(color) ~= "Color3" then return end
@@ -3198,7 +3119,7 @@ function Library:CreateWindow(config)
 
 	function Window:ExportConfigData()
 		local flagsData = {}
-		for key, entry in pairs(S.Flags) do
+		for key, entry in pairs(Flags) do
 			local ok, val = pcall(entry.Get)
 			if ok then
 				if entry.Type == "ColorPicker" then
@@ -3224,7 +3145,7 @@ function Library:CreateWindow(config)
 		end
 		if type(data.flags) == "table" then
 			for key, val in pairs(data.flags) do
-				local entry = S.Flags[key]
+				local entry = Flags[key]
 				if entry and entry.Set then
 					if entry.Type == "ColorPicker" and type(val) == "table" then
 						pcall(entry.Set, Color3.new(math.clamp(tonumber(val.r) or 1, 0, 1), math.clamp(tonumber(val.g) or 1, 0, 1), math.clamp(tonumber(val.b) or 1, 0, 1)), math.clamp(tonumber(val.a) or 1, 0, 1))
@@ -3278,15 +3199,15 @@ function Library:CreateWindow(config)
 	track(ClearSearchBtn.Activated:Connect(function() SearchInput.Text = "" end))
 
 	local function onResize()
-		S.CurrentScale   = computeScale()
-		S.FloatBaseScale = math.clamp(S.CurrentScale * 1.15, 0.78, 1.0)
-		S.HudBaseScale   = math.clamp(S.CurrentScale * 1.05, 0.74, 1.0)
-		Sc.Main.Scale, Sc.Popup.Scale, Sc.Drop.Scale = S.CurrentScale, S.CurrentScale, S.CurrentScale
-		Sc.Float.Scale, Sc.Hud.Scale, Sc.Kb.Scale = S.FloatBaseScale, S.HudBaseScale, S.HudBaseScale
+		CurrentScale   = computeScale()
+		FloatBaseScale = math.clamp(CurrentScale * 1.15, 0.78, 1.0)
+		HudBaseScale   = math.clamp(CurrentScale * 1.05, 0.74, 1.0)
+		MainScale.Scale = CurrentScale
+		PopupScale.Scale, DropScale.Scale, FloatScale.Scale, HudScale.Scale, KbScale.Scale = CurrentScale, CurrentScale, FloatBaseScale, HudBaseScale, HudBaseScale
 		clampFloatBtn()
-		if S.HasUserDraggedWindow then clampFrameToBounds(MainFrame, S.CurrentScale) else MainFrame.Position = UDim2.fromScale(0.5, 0.5) end
-		for _, fn in ipairs(S.ResizeUpdaters) do safeCall(fn) end
-		if Cp.Popup.Visible or Dp.Panel.Visible then closeOverlays(true) end
+		if HasUserDraggedWindow then clampFrameToBounds(MainFrame, CurrentScale) else MainFrame.Position = UDim2.fromScale(0.5, 0.5) end
+		for _, fn in ipairs(ResizeUpdaters) do safeCall(fn) end
+		if ColorPopup.Visible or DropPanel.Visible then closeOverlays(true) end
 	end
 
 	track(ScreenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(onResize))
@@ -3300,29 +3221,29 @@ function Library:CreateWindow(config)
 	track(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() hookCam(); onResize() end))
 
 	track(UserInputService.InputBegan:Connect(function(input, gp)
-		if S.ActiveKeybindListener or gp then return end
-		if S.ToggleKey and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == S.ToggleKey then Window:Toggle() end
+		if ActiveKeybindListener or gp then return end
+		if ToggleKey and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == ToggleKey then Window:Toggle() end
 	end))
 
 	function Window:SetVisible(state)
 		local targetOpen = (state == true)
-		if targetOpen == S.IsWindowOpen then return end
-		S.IsWindowOpen = targetOpen
-		if S.ActiveKeybindListener and not targetOpen then S.ActiveKeybindListener:Cancel() end
-		Sc.Main.Scale = S.CurrentScale
+		if targetOpen == IsWindowOpen then return end
+		IsWindowOpen = targetOpen
+		if ActiveKeybindListener and not targetOpen then ActiveKeybindListener:Cancel() end
+		MainScale.Scale = CurrentScale
 		if targetOpen then
-			if not S.WinFadeSnap then S.WinFadeSnap = captureFadeSnapshot(MainFrame); S.WinFadeVal = 1 end
+			if not winFadeSnap then winFadeSnap = captureFadeSnapshot(MainFrame); winFadeVal = 1 end
 			MainFrame.Visible = true
-			applyFadeSnapshot(S.WinFadeSnap, S.WinFadeVal)
-			applyBackdropFade(S.WinFadeVal)
+			applyFadeSnapshot(winFadeSnap, winFadeVal)
+			applyBackdropFade(winFadeVal)
 			addSpring("WindowFade", function(dt)
-				S.WinFadeVal = math.max(0, S.WinFadeVal - dt / 0.20)
-				local eased = 1 - easeOutQuart(1 - S.WinFadeVal)
-				if S.WinFadeSnap then applyFadeSnapshot(S.WinFadeSnap, eased) end
+				winFadeVal = math.max(0, winFadeVal - dt / 0.20)
+				local eased = 1 - easeOutQuart(1 - winFadeVal)
+				if winFadeSnap then applyFadeSnapshot(winFadeSnap, eased) end
 				applyBackdropFade(eased)
-				if S.WinFadeVal <= 0.001 then
-					S.WinFadeVal = 0; applyBackdropFade(0)
-					if S.WinFadeSnap then applyFadeSnapshot(S.WinFadeSnap, 0); S.WinFadeSnap = nil end
+				if winFadeVal <= 0.001 then
+					winFadeVal = 0; applyBackdropFade(0)
+					if winFadeSnap then applyFadeSnapshot(winFadeSnap, 0); winFadeSnap = nil end
 					return true
 				end
 				return false
@@ -3331,27 +3252,27 @@ function Library:CreateWindow(config)
 			cancelActiveDrag(); closeOverlays(true); flushPageSlides()
 			if SearchInput:IsFocused() then SearchInput:ReleaseFocus() end
 			playTween(searchStroke, "color", 0.12, { Color = Theme.ControlBorder })
-			if not S.WinFadeSnap then S.WinFadeSnap = captureFadeSnapshot(MainFrame); S.WinFadeVal = 0 end
+			if not winFadeSnap then winFadeSnap = captureFadeSnapshot(MainFrame); winFadeVal = 0 end
 			addSpring("WindowFade", function(dt)
-				S.WinFadeVal = math.min(1, S.WinFadeVal + dt / 0.16)
-				local eased = easeOutCubic(S.WinFadeVal)
-				if S.WinFadeSnap then applyFadeSnapshot(S.WinFadeSnap, eased) end
+				winFadeVal = math.min(1, winFadeVal + dt / 0.16)
+				local eased = easeOutCubic(winFadeVal)
+				if winFadeSnap then applyFadeSnapshot(winFadeSnap, eased) end
 				applyBackdropFade(eased)
-				if S.WinFadeVal >= 0.999 then
-					S.WinFadeVal = 1; MainFrame.Visible = false; applyBackdropFade(1)
-					if S.WinFadeSnap then applyFadeSnapshot(S.WinFadeSnap, 0); S.WinFadeSnap = nil end
+				if winFadeVal >= 0.999 then
+					winFadeVal = 1; MainFrame.Visible = false; applyBackdropFade(1)
+					if winFadeSnap then applyFadeSnapshot(winFadeSnap, 0); winFadeSnap = nil end
 					return true
 				end
 				return false
 			end)
 		end
 	end
-	function Window:Toggle() self:SetVisible(not S.IsWindowOpen) end
+	function Window:Toggle() self:SetVisible(not IsWindowOpen) end
 
 	--// Tabs & SubTabs
 	function Window:AddTab(name)
 		local Tab = { Name = name or "Tab", SubTabs = {}, ActiveSubTab = nil }
-		local TabBtn = registerText(create("TextButton", { Name = "Tab_" .. Tab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = Tab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, AutoButtonColor = false, LayoutOrder = #Window.Tabs + 1 }, TabScroll))
+		local TabBtn = registerText(create("TextButton", { Name = "Tab_" .. Tab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = Tab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = CurrentTextSize, AutoButtonColor = false, LayoutOrder = #Window.Tabs + 1 }, TabScroll))
 		bindTheme(function(T) TabBtn.TextColor3 = (Window.ActiveTab == Tab) and T.TextBright or T.TextDim end)
 		TabBtn.MouseEnter:Connect(function() if Window.ActiveTab ~= Tab then playTween(TabBtn, "color", 0.14, { TextColor3 = Theme.TextMain }, Enum.EasingStyle.Quad) end end)
 		TabBtn.MouseLeave:Connect(function() if Window.ActiveTab ~= Tab then playTween(TabBtn, "color", 0.16, { TextColor3 = Theme.TextDim }, Enum.EasingStyle.Quad) end end)
@@ -3383,7 +3304,7 @@ function Library:CreateWindow(config)
 
 		function Tab:AddSubTab(subName)
 			local SubTab = { Name = subName or "General", Sections = {}, _lastQuery = "", _lastVisibleCount = 0 }
-			local SubBtn = registerText(create("TextButton", { Name = "Sub_" .. SubTab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = SubTab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, AutoButtonColor = false, LayoutOrder = #Tab.SubTabs + 1 }, SubTabScroll))
+			local SubBtn = registerText(create("TextButton", { Name = "Sub_" .. SubTab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = SubTab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = CurrentTextSize, AutoButtonColor = false, LayoutOrder = #Tab.SubTabs + 1 }, SubTabScroll))
 			bindTheme(function(T) SubBtn.TextColor3 = (Tab.ActiveSubTab == SubTab) and T.TextBright or T.TextDim end)
 			SubBtn.MouseEnter:Connect(function() if Tab.ActiveSubTab ~= SubTab then playTween(SubBtn, "color", 0.14, { TextColor3 = Theme.TextMain }, Enum.EasingStyle.Quad) end end)
 			SubBtn.MouseLeave:Connect(function() if Tab.ActiveSubTab ~= SubTab then playTween(SubBtn, "color", 0.16, { TextColor3 = Theme.TextDim }, Enum.EasingStyle.Quad) end end)
@@ -3421,7 +3342,7 @@ function Library:CreateWindow(config)
 				local SecFrame = create("Frame", { Name = "Section_" .. Section.Title, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.SectionBg, BorderSizePixel = 0, LayoutOrder = #SubTab.Sections + 1 }, colParent)
 				addCorner(SecFrame, 3)
 				local secStroke = addStroke(SecFrame, Theme.SectionBorder, 1, 0)
-				local secHeaderLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 1), BackgroundTransparency = 1, Text = Section.Title, TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = S.CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left }, SecFrame))
+				local secHeaderLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 1), BackgroundTransparency = 1, Text = Section.Title, TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left }, SecFrame))
 				local secDiv = create("Frame", { Size = UDim2.new(1, -16, 0, 1), Position = UDim2.fromOffset(8, 27), BackgroundColor3 = Theme.Divider, BorderSizePixel = 0 }, SecFrame)
 				bindTheme(function(T) SecFrame.BackgroundColor3 = T.SectionBg; secStroke.Color = T.SectionBorder; secHeaderLbl.TextColor3 = T.TextBright; secDiv.BackgroundColor3 = T.Divider end)
 
@@ -3501,66 +3422,35 @@ function Library:CreateWindow(config)
 		end
 
 		local cfgSec = sub:AddSection("Config", "Right")
-		local initialList = S.ConfigStore:List()
+		local initialList = ConfigStore:List()
 		local cfgDrop = cfgSec:AddDropdown({ Name = "Saved Configs", Options = initialList, Default = initialList[1] or "", NoConfig = true })
 		local cfgNameBox = cfgSec:AddTextbox({ Name = "Config Name", Placeholder = "Enter config name...", Default = "", NoConfig = true })
 		local statusLbl
 		local function setStatus(msg) if statusLbl then statusLbl:SetText("Status: " .. msg) end end
-		local function refreshList(selectName) cfgDrop:SetOptions(S.ConfigStore:List(), true); if selectName then cfgDrop:Set(selectName, true) end end
+		local function refreshList(selectName) cfgDrop:SetOptions(ConfigStore:List(), true); if selectName then cfgDrop:Set(selectName, true) end end
 		cfgSec:AddButton({
 			Name = "Create",
 			Callback = function()
 				local nm = sanitizeConfigName(cfgNameBox:Get())
 				if nm == "" then setStatus("Enter a config name"); return end
-				local ok, msg = S.ConfigStore:Save(nm, Window:ExportConfigData())
+				local ok, msg = ConfigStore:Save(nm, Window:ExportConfigData())
 				if ok then refreshList(nm); cfgNameBox:Set("", true); setStatus("Created '" .. nm .. "'") else setStatus(tostring(msg or "Create failed")) end
 			end,
 		})
 		cfgSec:AddButtonRow({
-			{ Name = "Load", Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; local data, err = S.ConfigStore:Load(sel); if data then Window:ApplyConfigData(data); setStatus("Loaded '" .. sel .. "'") else setStatus(tostring(err or "Load failed")) end end },
-			{ Name = "Delete", Danger = true, Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; if S.ConfigStore:Delete(sel) then refreshList(nil); setStatus("Deleted '" .. sel .. "'") else setStatus("Not found") end end },
-			{ Name = "Update", Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; local ok, msg = S.ConfigStore:Save(sel, Window:ExportConfigData()); if ok then setStatus("Updated '" .. sel .. "'") else setStatus(tostring(msg or "Update failed")) end end },
+			{ Name = "Load", Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; local data, err = ConfigStore:Load(sel); if data then Window:ApplyConfigData(data); setStatus("Loaded '" .. sel .. "'") else setStatus(tostring(err or "Load failed")) end end },
+			{ Name = "Delete", Danger = true, Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; if ConfigStore:Delete(sel) then refreshList(nil); setStatus("Deleted '" .. sel .. "'") else setStatus("Not found") end end },
+			{ Name = "Update", Callback = function() local sel = cfgDrop:Get(); if not sel or sel == "" then setStatus("No config selected"); return end; local ok, msg = ConfigStore:Save(sel, Window:ExportConfigData()); if ok then setStatus("Updated '" .. sel .. "'") else setStatus(tostring(msg or "Update failed")) end end },
 		})
-		statusLbl = cfgSec:AddLabel("Status: Ready (" .. (S.ConfigStore.IsFileMode and "file" or "memory") .. ")")
+		statusLbl = cfgSec:AddLabel("Status: Ready (" .. (ConfigStore.IsFileMode and "file" or "memory") .. ")")
 
 		local menuSec = sub:AddSection("Menu", "Right")
-		menuSec:AddToggle({ Name = "Dark Backdrop", Default = S.BackdropEnabled, Flag = "ui_backdrop", Callback = function(v) Window:SetBackdropEnabled(v) end })
-
-		local wmDefaultList = {}
-		for _, opt in ipairs(WATERMARK_OPTIONS) do
-			if S.WatermarkItems[opt] then table.insert(wmDefaultList, opt) end
-		end
-		local wmToggle = menuSec:AddToggle({ Name = "Show Watermark", Default = S.WatermarkEnabled, Flag = "ui_watermark", Callback = function(v) Window:SetWatermarkEnabled(v) end })
-		local wmSub = wmToggle:AddSubSettings({ Title = "Watermark Settings", Width = 216 })
-		wmSub:AddMultiDropdown({
-			Name = "Elements",
-			Options = WATERMARK_OPTIONS,
-			Default = wmDefaultList,
-			Flag = "ui_watermark_items",
-			Callback = function(selected) Window:SetWatermarkItems(selected) end,
-		})
-
-		local kbToggle = menuSec:AddToggle({ Name = "Show Keybind List", Default = S.KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
-		local kbSub = kbToggle:AddSubSettings({ Title = "Keybind List Settings", Width = 216 })
-		kbSub:AddToggle({
-			Name = "Show Only Enabled",
-			Default = S.KeybindShowOnly,
-			Flag = "ui_keybind_only_enabled",
-			Callback = function(v) Window:SetKeybindShowOnlyEnabled(v) end,
-		})
-		kbSub:AddSlider({
-			Name = "Background Transparency",
-			Min = 0,
-			Max = 1,
-			Step = 0.05,
-			Default = S.KeybindBgAlpha,
-			Flag = "ui_keybind_bg_transparency",
-			Callback = function(v) Window:SetKeybindBackgroundTransparency(v) end,
-		})
-
-		menuSec:AddToggle({ Name = "Custom Text Size", Default = S.CustomTextSizeEnabled, Flag = "ui_custom_text_size", Callback = function(v) Window:SetCustomTextSizeEnabled(v) end })
-		menuSec:AddSlider({ Name = "Text Size", Min = 8, Max = 18, Step = 1, Default = S.CustomTextSizeValue, Suffix = "px", Flag = "ui_text_size", Callback = function(v) Window:SetTextSize(v) end })
-		menuSec:AddKeybind({ Name = "Toggle Key", Default = S.ToggleKey, Flag = "menu_toggle_key", HideInList = true, ChangedCallback = function(newKey) S.ToggleKey = newKey end })
+		menuSec:AddToggle({ Name = "Dark Backdrop", Default = BackdropEnabled, Flag = "ui_backdrop", Callback = function(v) Window:SetBackdropEnabled(v) end })
+		menuSec:AddToggle({ Name = "Show Watermark", Default = WatermarkEnabled, Flag = "ui_watermark", Callback = function(v) Window:SetWatermarkEnabled(v) end })
+		menuSec:AddToggle({ Name = "Show Keybind List", Default = KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
+		menuSec:AddToggle({ Name = "Custom Text Size", Default = CustomTextSizeEnabled, Flag = "ui_custom_text_size", Callback = function(v) Window:SetCustomTextSizeEnabled(v) end })
+		menuSec:AddSlider({ Name = "Text Size", Min = 8, Max = 18, Step = 1, Default = CustomTextSizeValue, Suffix = "px", Flag = "ui_text_size", Callback = function(v) Window:SetTextSize(v) end })
+		menuSec:AddKeybind({ Name = "Toggle Key", Default = ToggleKey, Flag = "menu_toggle_key", HideInList = true, ChangedCallback = function(newKey) ToggleKey = newKey end })
 		menuSec:AddButtonRow({
 			{ Name = "Hide UI", Callback = function() Window:SetVisible(false) end },
 			{ Name = "Destroy UI", Danger = true, Callback = function() Library:Destroy() end },
@@ -3569,14 +3459,14 @@ function Library:CreateWindow(config)
 	end
 
 	function Library:Destroy()
-		if S.Destroyed then return end
-		S.Destroyed = true
-		if S.ActiveKeybindListener then S.ActiveKeybindListener:Cancel() end
+		if Destroyed then return end
+		Destroyed = true
+		if ActiveKeybindListener then ActiveKeybindListener:Cancel() end
 		cancelActiveDrag(); closeOverlays(true); flushPageSlides()
-		S.WinFadeSnap = nil
-		table.clear(S.Springs)
-		for _, conn in ipairs(S.Connections) do pcall(function() conn:Disconnect() end) end
-		table.clear(S.Connections); table.clear(ThemeBindings); table.clear(S.ResizeUpdaters); table.clear(S.TextFitUpdaters); table.clear(S.Flags); table.clear(S.KeybindEntries)
+		winFadeSnap = nil
+		table.clear(Springs)
+		for _, conn in ipairs(Connections) do pcall(function() conn:Disconnect() end) end
+		table.clear(Connections); table.clear(ThemeBindings); table.clear(ResizeUpdaters); table.clear(TextFitUpdaters); table.clear(Flags); table.clear(KeybindEntries)
 		if ScreenGui and ScreenGui.Parent then ScreenGui:Destroy() end
 		if BackdropGui and BackdropGui.Parent then BackdropGui:Destroy() end
 		ENV.__MOTH_UILIB_CLEANUP__ = nil
