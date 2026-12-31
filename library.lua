@@ -2,7 +2,7 @@
 --//  octohook — Clean Matte Dark UI Library (UI Only | Mobile & PC)
 --//  - Verdana Bold (all UI) & Verdana Bold Italic (Window Title)
 --//  - Subtle selected dropdown fill
---//  - Smooth Sub-Settings Fade + Scale (no topbar, no X button)
+--//  - Smooth Sub-Settings Fade (no topbar, no X button, fixed scale)
 --//  - Compact 12x12 Toggle boxes
 --//  - Exact text-fit sizing for Keybind buttons & Slider ValueBox
 --//  - Crisp 2px corners on Watermark & Keybind List
@@ -882,7 +882,7 @@ function Library:CreateWindow(config)
 	local BaseWidth           = config.Width or 560
 	local BaseHeight          = config.Height or 510
 	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
-	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://6031280882"
+	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://125562359060387"
 	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
 	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
 	local BackdropEnabled     = (config.Backdrop ~= false)
@@ -918,7 +918,7 @@ function Library:CreateWindow(config)
 	local HasUserDraggedWindow = false
 	local IsWindowOpen = true
 	local ActiveKeybindListener = nil
-	local winFadeVal, winFadeSnap, winAnimating = 0, nil, false
+	local winFadeVal, winFadeSnap = 0, nil
 	local ResizeUpdaters = {}
 
 	local KeybindEntries = {}
@@ -1017,11 +1017,12 @@ function Library:CreateWindow(config)
 	end
 
 	local function startDrag(input, onMove, onEnd, lockScroll)
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-		if ActiveDrag then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return false end
+		if ActiveDrag then return false end
 		ActiveDrag = { Input = input, OnMove = onMove, OnEnd = onEnd, LockScroll = lockScroll == true }
 		if lockScroll then setScrollLocked(true) end
 		if onMove then safeCall(onMove, input.Position) end
+		return true
 	end
 
 	track(UserInputService.InputChanged:Connect(function(input)
@@ -1042,6 +1043,7 @@ function Library:CreateWindow(config)
 
 	local function makeDraggableHUD(frame, onTap)
 		track(frame.InputBegan:Connect(function(input)
+			if ActiveDrag then return end
 			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 			local startPos = input.Position
 			local b = getBounds()
@@ -1256,7 +1258,7 @@ function Library:CreateWindow(config)
 		end
 	end
 
-	--// Floating Mobile Toggle Button
+	--// Floating Mobile Toggle Button (No press animation)
 	local FloatBtn = create("TextButton", {
 		Name = "FloatingMenuBtn",
 		Size = UDim2.fromOffset(74, 27),
@@ -1991,6 +1993,7 @@ function Library:CreateWindow(config)
 	local function releaseHexSafely() if HexBox:IsFocused() then HexBox:ReleaseFocus() end end
 
 	track(SVBox.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
 		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
@@ -1999,6 +2002,7 @@ function Library:CreateWindow(config)
 		end, nil, true)
 	end))
 	track(HueBar.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
 		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
@@ -2007,6 +2011,7 @@ function Library:CreateWindow(config)
 		end, nil, true)
 	end))
 	track(AlphaBar.InputBegan:Connect(function(input)
+		if ActiveDrag then return end
 		releaseHexSafely()
 		startDrag(input, function(pos)
 			local p = Window._openPicker
@@ -2529,7 +2534,7 @@ function Library:CreateWindow(config)
 				setThreeStopGradient(fillGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
 			end)
 
-			local HitZone = create("TextButton", { Size = UDim2.new(1, 8, 1, 12), Position = UDim2.fromOffset(-4, -3), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = zBase + 5 }, Track)
+			local HitZone = create("TextButton", { Size = UDim2.new(1, 4, 1, 8), Position = UDim2.fromOffset(-2, -4), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Active = true, ZIndex = zBase + 5 }, Track)
 			local function getPct(val) return (maxVal == minVal) and 0 or math.clamp((val - minVal) / (maxVal - minVal), 0, 1) end
 			local SliderObj = { Value = currVal }
 			local displayPct, targetPct, springSpeed, springId = getPct(currVal), getPct(currVal), 16, "Slider_" .. tostring(Row)
@@ -2566,7 +2571,7 @@ function Library:CreateWindow(config)
 			end
 			function SliderObj:Get() return self.Value end
 
-			ValueBox.MouseEnter:Connect(function() if not ValueBox:IsFocused() then playTween(ValueBox, "color", 0.14, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad) end end)
+			ValueBox.MouseEnter:Connect(function() if not ValueBox:IsFocused() and not ActiveDrag then playTween(ValueBox, "color", 0.14, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad) end end)
 			ValueBox.MouseLeave:Connect(function() if not ValueBox:IsFocused() and not isDraggingThis then playTween(ValueBox, "color", 0.16, { TextColor3 = Theme.TextValue }, Enum.EasingStyle.Quad) end end)
 			track(ValueBox.Focused:Connect(function()
 				ValueBox.Text = formatNumber(SliderObj.Value, step)
@@ -2581,12 +2586,10 @@ function Library:CreateWindow(config)
 				playTween(vbStroke, "stroke", 0.16, { Transparency = 1 }, Enum.EasingStyle.Quad)
 			end))
 			track(HitZone.InputBegan:Connect(function(input)
+				if ActiveDrag then return end
 				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 					if ValueBox:IsFocused() then ValueBox:ReleaseFocus() end
-					isDraggingThis = true
-					playTween(Knob, "size", 0.16, { Size = UDim2.fromOffset(7, 12), BackgroundColor3 = Theme.TextBright }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-					playTween(ValueBox, "color", 0.12, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad)
-					startDrag(input, function(pos)
+					local started = startDrag(input, function(pos)
 						if Track.AbsoluteSize.X > 0 then
 							SliderObj:Set(minVal + (maxVal - minVal) * math.clamp((pos.X - Track.AbsolutePosition.X) / Track.AbsoluteSize.X, 0, 1), false, true)
 						end
@@ -2595,6 +2598,11 @@ function Library:CreateWindow(config)
 						playTween(Knob, "size", 0.18, { Size = UDim2.fromOffset(6, 10), BackgroundColor3 = Color3.fromRGB(196, 198, 208) }, Enum.EasingStyle.Quint)
 						if not ValueBox:IsFocused() then playTween(ValueBox, "color", 0.18, { TextColor3 = Theme.TextValue }, Enum.EasingStyle.Quad) end
 					end, true)
+					if started then
+						isDraggingThis = true
+						playTween(Knob, "size", 0.16, { Size = UDim2.fromOffset(7, 12), BackgroundColor3 = Theme.TextBright }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+						playTween(ValueBox, "color", 0.12, { TextColor3 = Theme.TextBright }, Enum.EasingStyle.Quad)
+					end
 				end
 			end))
 
@@ -2605,7 +2613,7 @@ function Library:CreateWindow(config)
 			return SliderObj
 		end
 
-		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings (no topbar, no X button)
+		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings (no topbar, no X button, fixed scale)
 		function TargetObj:AddToggle(tCfg)
 			tCfg = tCfg or {}
 			local name = tCfg.Name or tCfg.Title or "Toggle"
@@ -2759,7 +2767,7 @@ function Library:CreateWindow(config)
 				return KeyObj
 			end
 
-			--// Clean Sub-Settings Popup (No Topbar, No Close X Button, Smooth Fade + Scale)
+			--// Clean Sub-Settings Popup (No Topbar, No Close X Button, Pure Smooth Fade)
 			if allowSubSettings then
 				function ToggleObj:AddSubSettings(subCfg)
 					subCfg = subCfg or {}
@@ -2883,6 +2891,7 @@ function Library:CreateWindow(config)
 						end
 						local pos = clampPopupPos(pref, Vector2.new(popW, Popup.Size.Y.Offset), CurrentScale, b)
 						Popup.Position = UDim2.fromOffset(pos.X, pos.Y)
+						PopScale.Scale = CurrentScale
 
 						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.Accent }, Enum.EasingStyle.Sine)
 
@@ -2892,18 +2901,15 @@ function Library:CreateWindow(config)
 						end
 						Popup.Visible = true
 						applyFadeSnapshot(self._fadeSnap, self._fadeVal)
-						PopScale.Scale = CurrentScale * (1 - 0.04 * self._fadeVal)
 						syncOverlayCatcher()
 
 						addSpring(springId, function(dt)
 							if not self._isOpen then return true end
-							self._fadeVal = math.max(0, self._fadeVal - dt / 0.24)
+							self._fadeVal = math.max(0, self._fadeVal - dt / 0.20)
 							local eased = 1 - easeOutSine(1 - self._fadeVal)
 							if self._fadeSnap then applyFadeSnapshot(self._fadeSnap, eased) end
-							PopScale.Scale = CurrentScale * (1 - 0.04 * eased)
 							if self._fadeVal <= 0.001 then
 								self._fadeVal = 0
-								PopScale.Scale = CurrentScale
 								if self._fadeSnap then
 									applyFadeSnapshot(self._fadeSnap, 0)
 									self._fadeSnap = nil
@@ -2920,9 +2926,9 @@ function Library:CreateWindow(config)
 						removeSpring(springId)
 						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.TextDim }, Enum.EasingStyle.Sine)
 						if Window._openSubSettings == self then Window._openSubSettings = nil end
+						PopScale.Scale = CurrentScale
 						if instant then
 							Popup.Visible = false
-							PopScale.Scale = CurrentScale
 							if self._fadeSnap then applyFadeSnapshot(self._fadeSnap, 0); self._fadeSnap = nil end
 							self._fadeVal = 1
 							return
@@ -2935,14 +2941,12 @@ function Library:CreateWindow(config)
 						end
 						addSpring(springId, function(dt)
 							if self._isOpen then return true end
-							self._fadeVal = math.min(1, self._fadeVal + dt / 0.18)
+							self._fadeVal = math.min(1, self._fadeVal + dt / 0.16)
 							local eased = easeOutSine(self._fadeVal)
 							if self._fadeSnap then applyFadeSnapshot(self._fadeSnap, eased) end
-							PopScale.Scale = CurrentScale * (1 - 0.04 * eased)
 							if self._fadeVal >= 0.999 then
 								self._fadeVal = 1
 								Popup.Visible = false
-								PopScale.Scale = CurrentScale
 								if self._fadeSnap then
 									applyFadeSnapshot(self._fadeSnap, 0)
 									self._fadeSnap = nil
@@ -3008,7 +3012,7 @@ function Library:CreateWindow(config)
 
 	local function bindWindowDrag(target)
 		track(target.InputBegan:Connect(function(input)
-			if not IsWindowOpen then return end
+			if not IsWindowOpen or ActiveDrag then return end
 			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
 			local startPos, b = input.Position, getBounds()
 			local baseX = MainFrame.Position.X.Scale * b.X + MainFrame.Position.X.Offset
@@ -3029,8 +3033,6 @@ function Library:CreateWindow(config)
 	bindWindowDrag(HeaderBar)
 
 	makeDraggableHUD(FloatBtn, function()
-		playTween(FloatScale, "scale", 0.10, { Scale = FloatBaseScale * 0.93 }, Enum.EasingStyle.Quad)
-		task.delay(0.08, function() if not Destroyed then playTween(FloatScale, "scale", 0.18, { Scale = FloatBaseScale }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end end)
 		Window:Toggle()
 	end)
 
@@ -3152,7 +3154,7 @@ function Library:CreateWindow(config)
 		CurrentScale   = computeScale()
 		FloatBaseScale = math.clamp(CurrentScale * 1.15, 0.78, 1.0)
 		HudBaseScale   = math.clamp(CurrentScale * 1.05, 0.74, 1.0)
-		if not winAnimating then MainScale.Scale = CurrentScale end
+		MainScale.Scale = CurrentScale
 		PopupScale.Scale, DropScale.Scale, FloatScale.Scale, HudScale.Scale, KbScale.Scale = CurrentScale, CurrentScale, FloatBaseScale, HudBaseScale, HudBaseScale
 		clampFloatBtn()
 		if HasUserDraggedWindow then clampFrameToBounds(MainFrame, CurrentScale) else MainFrame.Position = UDim2.fromScale(0.5, 0.5) end
@@ -3180,23 +3182,20 @@ function Library:CreateWindow(config)
 		if targetOpen == IsWindowOpen then return end
 		IsWindowOpen = targetOpen
 		if ActiveKeybindListener and not targetOpen then ActiveKeybindListener:Cancel() end
+		MainScale.Scale = CurrentScale
 		if targetOpen then
 			if not winFadeSnap then winFadeSnap = captureFadeSnapshot(MainFrame); winFadeVal = 1 end
-			winAnimating = true
 			MainFrame.Visible = true
 			applyFadeSnapshot(winFadeSnap, winFadeVal)
 			applyBackdropFade(winFadeVal)
-			MainScale.Scale = CurrentScale * (1 - 0.035 * winFadeVal)
 			addSpring("WindowFade", function(dt)
-				winFadeVal = math.max(0, winFadeVal - dt / 0.22)
+				winFadeVal = math.max(0, winFadeVal - dt / 0.20)
 				local eased = 1 - easeOutQuart(1 - winFadeVal)
 				if winFadeSnap then applyFadeSnapshot(winFadeSnap, eased) end
 				applyBackdropFade(eased)
-				MainScale.Scale = CurrentScale * (1 - 0.035 * eased)
 				if winFadeVal <= 0.001 then
-					winFadeVal = 0; MainScale.Scale = CurrentScale; applyBackdropFade(0)
+					winFadeVal = 0; applyBackdropFade(0)
 					if winFadeSnap then applyFadeSnapshot(winFadeSnap, 0); winFadeSnap = nil end
-					winAnimating = false
 					return true
 				end
 				return false
@@ -3206,17 +3205,14 @@ function Library:CreateWindow(config)
 			if SearchInput:IsFocused() then SearchInput:ReleaseFocus() end
 			playTween(searchStroke, "color", 0.12, { Color = Theme.ControlBorder })
 			if not winFadeSnap then winFadeSnap = captureFadeSnapshot(MainFrame); winFadeVal = 0 end
-			winAnimating = true
 			addSpring("WindowFade", function(dt)
-				winFadeVal = math.min(1, winFadeVal + dt / 0.17)
+				winFadeVal = math.min(1, winFadeVal + dt / 0.16)
 				local eased = easeOutCubic(winFadeVal)
 				if winFadeSnap then applyFadeSnapshot(winFadeSnap, eased) end
 				applyBackdropFade(eased)
-				MainScale.Scale = CurrentScale * (1 - 0.035 * eased)
 				if winFadeVal >= 0.999 then
-					winFadeVal = 1; MainFrame.Visible = false; MainScale.Scale = CurrentScale; applyBackdropFade(1)
+					winFadeVal = 1; MainFrame.Visible = false; applyBackdropFade(1)
 					if winFadeSnap then applyFadeSnapshot(winFadeSnap, 0); winFadeSnap = nil end
-					winAnimating = false
 					return true
 				end
 				return false
