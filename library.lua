@@ -882,7 +882,7 @@ function Library:CreateWindow(config)
 	local BaseWidth           = config.Width or 560
 	local BaseHeight          = config.Height or 510
 	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
-	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://125562359060387"
+	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://6031280882"
 	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
 	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
 	local BackdropEnabled     = (config.Backdrop ~= false)
@@ -1106,7 +1106,7 @@ function Library:CreateWindow(config)
 		Text = "",
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = 11,
+		TextSize = 10,
 		ZIndex = 23,
 	}, WatermarkFrame)
 	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wmLabel)
@@ -1171,7 +1171,7 @@ function Library:CreateWindow(config)
 		Text = "Keybinds",
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = 11,
+		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 22,
 	}, KeybindListFrame)
@@ -1216,7 +1216,7 @@ function Library:CreateWindow(config)
 			if key ~= nil then
 				local active = info.IsActive and info.IsActive() or false
 				local keyStr = "[" .. formatKeyName(key) .. "]"
-				local keyW = measureTextWidth(keyStr, 10, Theme.FontBold) + 4
+				local keyW = measureTextWidth(keyStr, 9, Theme.FontBold) + 4
 				shown += 1
 				local row = create("Frame", { Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, LayoutOrder = shown, ZIndex = 22 }, kbBody)
 				create("TextLabel", {
@@ -1225,7 +1225,7 @@ function Library:CreateWindow(config)
 					Text = info.Name,
 					TextColor3 = active and Theme.TextBright or Theme.TextDim,
 					FontFace = Theme.FontBold,
-					TextSize = 11,
+					TextSize = 10,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					ZIndex = 22,
@@ -1238,7 +1238,7 @@ function Library:CreateWindow(config)
 					Text = keyStr,
 					TextColor3 = active and Theme.Accent or Theme.TextDim,
 					FontFace = Theme.FontBold,
-					TextSize = 10,
+					TextSize = 9,
 					TextXAlignment = Enum.TextXAlignment.Right,
 					ZIndex = 22,
 				}, row)
@@ -1271,7 +1271,7 @@ function Library:CreateWindow(config)
 		Text = formatTitleRichText(TitleText, Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
-		TextSize = 12,
+		TextSize = 11,
 		ZIndex = 24,
 	}, ScreenGui)
 	FloatScale.Parent = FloatBtn
@@ -1324,7 +1324,7 @@ function Library:CreateWindow(config)
 		Text = formatTitleRichText(TitleText, Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBoldItalic,
-		TextSize = 13,
+		TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Active = true,
@@ -1392,7 +1392,7 @@ function Library:CreateWindow(config)
 		PlaceholderColor3 = Theme.TextDim,
 		TextColor3 = Theme.TextMain,
 		FontFace = Theme.FontBold,
-		TextSize = 12,
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ClearTextOnFocus = false,
 		ClipsDescendants = true,
@@ -1405,7 +1405,7 @@ function Library:CreateWindow(config)
 		Text = "×",
 		TextColor3 = Theme.TextDim,
 		FontFace = Theme.FontBold,
-		TextSize = 14,
+		TextSize = 13,
 		Visible = false,
 	}, SearchFrame)
 
@@ -1425,7 +1425,7 @@ function Library:CreateWindow(config)
 
 	--// ROW 3: Breadcrumb & SubTabs
 	local SubHeader = create("Frame", { Name = "SubHeader", Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 68), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 12 }, MainFrame)
-	local BreadcrumbLabel = create("TextLabel", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, SubHeader)
+	local BreadcrumbLabel = create("TextLabel", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, SubHeader)
 	local SubTabHolder = create("Frame", { Size = UDim2.new(1, -225, 1, 0), Position = UDim2.fromOffset(225, 0), BackgroundTransparency = 1 }, SubHeader)
 	local Div2 = create("Frame", { Size = UDim2.new(1, -2, 0, 1), Position = UDim2.fromOffset(1, 98), BackgroundColor3 = Theme.Divider, BorderSizePixel = 0, ZIndex = 12 }, MainFrame)
 
@@ -1438,7 +1438,7 @@ function Library:CreateWindow(config)
 	--// Body Area
 	local PAGE_WIDTH = BaseWidth - 4
 	local BodyArea = create("Frame", { Name = "BodyArea", Size = UDim2.new(1, -4, 1, -101), Position = UDim2.fromOffset(2, 99), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 11 }, MainFrame)
-	local EmptySearchLabel = create("TextLabel", { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.new(0, 10, 0.5, -16), BackgroundTransparency = 1, Text = "No matching options", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 12, Visible = false, ZIndex = 15 }, BodyArea)
+	local EmptySearchLabel = create("TextLabel", { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.new(0, 10, 0.5, -16), BackgroundTransparency = 1, Text = "No matching options", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 11, Visible = false, ZIndex = 15 }, BodyArea)
 	bindTheme(function(T) EmptySearchLabel.TextColor3 = T.TextDim end)
 
 	--// Horizontal Page Carousel
@@ -1599,7 +1599,7 @@ function Library:CreateWindow(config)
 		Text = "#70729E",
 		TextColor3 = Theme.TextMain,
 		FontFace = Theme.FontBold,
-		TextSize = 12,
+		TextSize = 11,
 		ClearTextOnFocus = false,
 		ZIndex = 117,
 	}, ColorPopup)
@@ -1912,7 +1912,7 @@ function Library:CreateWindow(config)
 
 		if count == 0 then
 			DropScroll.CanvasSize = UDim2.fromOffset(0, itemH + 2)
-			create("TextLabel", { Size = UDim2.new(1, -4, 0, itemH), BackgroundTransparency = 1, Text = "  No items", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 118 }, DropScroll)
+			create("TextLabel", { Size = UDim2.new(1, -4, 0, itemH), BackgroundTransparency = 1, Text = "  No items", TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 118 }, DropScroll)
 			return
 		end
 
@@ -1923,7 +1923,7 @@ function Library:CreateWindow(config)
 			local selBar = create("Frame", { Name = "_SelBar", Size = UDim2.fromOffset(3, 0), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 119 }, optBtn)
 			addCorner(selBar, 99)
 			local barGrad = addGradient(selBar, { Theme.AccentGradStart, Theme.AccentGradMid, Theme.AccentGradEnd }, 90)
-			local optLbl = create("TextLabel", { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = tostring(opt), TextColor3 = Theme.TextValue, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 119 }, optBtn)
+			local optLbl = create("TextLabel", { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = tostring(opt), TextColor3 = Theme.TextValue, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 119 }, optBtn)
 
 			local ref = { Button = optBtn, Label = optLbl, Option = opt, Bar = selBar, BarGrad = barGrad }
 			styleDropdownButton(ref, ddObj:_isSelected(opt), false)
@@ -2096,7 +2096,7 @@ function Library:CreateWindow(config)
 			Text = formatKeyName(currentKey),
 			TextColor3 = Theme.TextValue,
 			FontFace = Theme.FontBold,
-			TextSize = 10,
+			TextSize = 9,
 			AutoButtonColor = false,
 			LayoutOrder = orderIndex or 1,
 			ZIndex = zIndexBase,
@@ -2105,7 +2105,7 @@ function Library:CreateWindow(config)
 		local kbStroke = addStroke(KeyBtn, Theme.ControlBorder, 1, 0)
 
 		local function fitKeyWidth(textOverride)
-			local tw = measureTextWidth(textOverride or KeyBtn.Text, 10, Theme.FontBold)
+			local tw = measureTextWidth(textOverride or KeyBtn.Text, 9, Theme.FontBold)
 			KeyBtn.Size = UDim2.fromOffset(math.clamp(tw + 9, 18, 60), 15)
 			if onWidthChanged then safeCall(onWidthChanged) end
 		end
@@ -2219,7 +2219,7 @@ function Library:CreateWindow(config)
 		end
 
 		function TargetObj:AddLabel(text)
-			local row = create("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = tostring(text or ""), TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
+			local row = create("TextLabel", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = tostring(text or ""), TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
 			bindTheme(function(T) row.TextColor3 = T.TextDim end)
 			local entry = { Frame = row, Height = 16, SearchKey = string.lower(row.Text) }
 			table.insert(TargetObj.Elements, entry)
@@ -2247,7 +2247,7 @@ function Library:CreateWindow(config)
 			kCfg = kCfg or {}
 			local name = kCfg.Name or kCfg.Title or "Keybind"
 			local Row = create("Frame", { Name = "Keybind_" .. name, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = create("TextLabel", { Size = UDim2.new(1, -66, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
+			local lbl = create("TextLabel", { Size = UDim2.new(1, -66, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
 			bindTheme(function(T) lbl.TextColor3 = T.TextMain end)
 			local holder = create("Frame", { Size = UDim2.fromOffset(64, 16), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), BackgroundTransparency = 1, ZIndex = zBase + 1 }, Row)
 			create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center }, holder)
@@ -2262,7 +2262,7 @@ function Library:CreateWindow(config)
 		function TargetObj:AddButton(bCfg)
 			bCfg = bCfg or {}
 			local name = bCfg.Name or bCfg.Title or "Button"
-			local btn = create("TextButton", { Name = "Btn_" .. name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Theme.Element, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, AutoButtonColor = false, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
+			local btn = create("TextButton", { Name = "Btn_" .. name, Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Theme.Element, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, AutoButtonColor = false, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
 			addCorner(btn, 3)
 			local bs = addStroke(btn, Theme.ControlBorder, 1, 0)
 			local bScale = create("UIScale", { Scale = 1 }, btn)
@@ -2294,7 +2294,7 @@ function Library:CreateWindow(config)
 				local nm = bCfg.Name or "Btn"
 				table.insert(searchParts, string.lower(nm))
 				local accentCol = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.Accent
-				local btn = create("TextButton", { Name = "RowBtn_" .. nm, Size = UDim2.new(1 / count, -reduce, 1, 0), Position = UDim2.new((i - 1) / count, (i - 1) * (gap / count), 0, 0), BackgroundColor3 = Theme.Element, Text = nm, TextColor3 = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, AutoButtonColor = false, ZIndex = zBase }, row)
+				local btn = create("TextButton", { Name = "RowBtn_" .. nm, Size = UDim2.new(1 / count, -reduce, 1, 0), Position = UDim2.new((i - 1) / count, (i - 1) * (gap / count), 0, 0), BackgroundColor3 = Theme.Element, Text = nm, TextColor3 = bCfg.Danger and Color3.fromRGB(210, 108, 120) or Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, AutoButtonColor = false, ZIndex = zBase }, row)
 				addCorner(btn, 3)
 				local bs = addStroke(btn, Theme.ControlBorder, 1, 0)
 				local bScale = create("UIScale", { Scale = 1 }, btn)
@@ -2320,7 +2320,7 @@ function Library:CreateWindow(config)
 			pCfg = pCfg or {}
 			local name = pCfg.Name or pCfg.Title or "Color"
 			local Row = create("Frame", { Name = "ColorRow_" .. name, Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = create("TextLabel", { Size = UDim2.new(1, -30, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
+			local lbl = create("TextLabel", { Size = UDim2.new(1, -30, 1, 0), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
 			bindTheme(function(T) lbl.TextColor3 = T.TextMain end)
 			local holder = create("Frame", { Size = UDim2.fromOffset(22, 12), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), BackgroundTransparency = 1, ZIndex = zBase + 1 }, Row)
 			local PickerObj = createColorSwatch(holder, pCfg, 1, zBase + 2)
@@ -2336,11 +2336,11 @@ function Library:CreateWindow(config)
 			local name = tbCfg.Name or tbCfg.Title or "Input"
 			local defText = tostring(tbCfg.Default or "")
 			local Row = create("Frame", { Name = "Textbox_" .. name, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
+			local lbl = create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
 			local BoxFrame = create("Frame", { Size = UDim2.new(1, 0, 0, 23), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Theme.Element, BorderSizePixel = 0, ZIndex = zBase }, Row)
 			addCorner(BoxFrame, 3)
 			local boxStroke = addStroke(BoxFrame, Theme.ControlBorder, 1, 0)
-			local Input = create("TextBox", { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = defText, PlaceholderText = tbCfg.Placeholder or "", PlaceholderColor3 = Theme.TextDim, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = tbCfg.ClearOnFocus == true, ClipsDescendants = true, ZIndex = zBase + 1 }, BoxFrame)
+			local Input = create("TextBox", { Size = UDim2.new(1, -14, 1, 0), Position = UDim2.fromOffset(7, 0), BackgroundTransparency = 1, Text = defText, PlaceholderText = tbCfg.Placeholder or "", PlaceholderColor3 = Theme.TextDim, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = tbCfg.ClearOnFocus == true, ClipsDescendants = true, ZIndex = zBase + 1 }, BoxFrame)
 			bindTheme(function(T)
 				lbl.TextColor3 = T.TextMain
 				BoxFrame.BackgroundColor3 = T.Element
@@ -2371,11 +2371,11 @@ function Library:CreateWindow(config)
 			if multi and type(dCfg.Default) == "table" then for _, v in ipairs(dCfg.Default) do selectedMulti[v] = true end end
 
 			local Row = create("Frame", { Name = "Dropdown_" .. name, Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
+			local lbl = create("TextLabel", { Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
 			local BoxBtn = create("TextButton", { Size = UDim2.new(1, 0, 0, 23), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Theme.Element, Text = "", AutoButtonColor = false, ZIndex = zBase }, Row)
 			addCorner(BoxBtn, 3)
 			local boxStroke = addStroke(BoxBtn, Theme.ControlBorder, 1, 0)
-			local ValueLbl = create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn)
+			local ValueLbl = create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn)
 			local arrowIcon, arrowBars = drawDownTriangle(BoxBtn, Theme.TextValue)
 			arrowIcon.ZIndex = zBase + 1
 			for _, b in ipairs(arrowBars) do b.ZIndex = zBase + 1 end
@@ -2476,7 +2476,7 @@ function Library:CreateWindow(config)
 			local isDraggingThis = false
 
 			local Row = create("Frame", { Name = "Slider_" .. name, Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = #TargetObj.Elements + 1, ZIndex = zBase }, Body)
-			local lbl = create("TextLabel", { Size = UDim2.new(1, -46, 0, 16), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
+			local lbl = create("TextLabel", { Size = UDim2.new(1, -46, 0, 16), BackgroundTransparency = 1, Text = name, TextColor3 = Theme.TextMain, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase }, Row)
 
 			local ValueBox = create("TextBox", {
 				Name = "ValueBox",
@@ -2489,7 +2489,7 @@ function Library:CreateWindow(config)
 				Text = formatNumber(currVal, step) .. suffix,
 				TextColor3 = Theme.TextValue,
 				FontFace = Theme.FontBold,
-				TextSize = 11,
+				TextSize = 10,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				ClearTextOnFocus = false,
 				TextEditable = true,
@@ -2501,7 +2501,7 @@ function Library:CreateWindow(config)
 			local vbStroke = addStroke(ValueBox, Theme.Inline, 1, 1)
 
 			local function fitValueBoxWidth(txt)
-				local tw = measureTextWidth(txt or ValueBox.Text, 11, Theme.FontBold)
+				local tw = measureTextWidth(txt or ValueBox.Text, 10, Theme.FontBold)
 				local w = math.clamp(tw + 10, 22, 86)
 				ValueBox.Size = UDim2.fromOffset(w, 16)
 				lbl.Size = UDim2.new(1, -(w + 6), 0, 16)
@@ -2660,7 +2660,7 @@ function Library:CreateWindow(config)
 				Text = name,
 				TextColor3 = state and Theme.TextMain or Theme.TextDim,
 				FontFace = Theme.FontBold,
-				TextSize = 12,
+				TextSize = 11,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				ZIndex = zBase,
@@ -2808,7 +2808,7 @@ function Library:CreateWindow(config)
 						Text = popTitle,
 						TextColor3 = Theme.TextBright,
 						FontFace = Theme.FontBold,
-						TextSize = 11,
+						TextSize = 10,
 						TextXAlignment = Enum.TextXAlignment.Left,
 						TextTruncate = Enum.TextTruncate.AtEnd,
 						ZIndex = 97,
@@ -3224,7 +3224,7 @@ function Library:CreateWindow(config)
 	--// Tabs & SubTabs
 	function Window:AddTab(name)
 		local Tab = { Name = name or "Tab", SubTabs = {}, ActiveSubTab = nil }
-		local TabBtn = create("TextButton", { Name = "Tab_" .. Tab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = Tab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 12, AutoButtonColor = false, LayoutOrder = #Window.Tabs + 1 }, TabScroll)
+		local TabBtn = create("TextButton", { Name = "Tab_" .. Tab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = Tab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 11, AutoButtonColor = false, LayoutOrder = #Window.Tabs + 1 }, TabScroll)
 		bindTheme(function(T) TabBtn.TextColor3 = (Window.ActiveTab == Tab) and T.TextBright or T.TextDim end)
 		TabBtn.MouseEnter:Connect(function() if Window.ActiveTab ~= Tab then playTween(TabBtn, "color", 0.14, { TextColor3 = Theme.TextMain }, Enum.EasingStyle.Quad) end end)
 		TabBtn.MouseLeave:Connect(function() if Window.ActiveTab ~= Tab then playTween(TabBtn, "color", 0.16, { TextColor3 = Theme.TextDim }, Enum.EasingStyle.Quad) end end)
@@ -3256,7 +3256,7 @@ function Library:CreateWindow(config)
 
 		function Tab:AddSubTab(subName)
 			local SubTab = { Name = subName or "General", Sections = {}, _lastQuery = "", _lastVisibleCount = 0 }
-			local SubBtn = create("TextButton", { Name = "Sub_" .. SubTab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = SubTab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 12, AutoButtonColor = false, LayoutOrder = #Tab.SubTabs + 1 }, SubTabScroll)
+			local SubBtn = create("TextButton", { Name = "Sub_" .. SubTab.Name, Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Text = SubTab.Name, TextColor3 = Theme.TextDim, FontFace = Theme.FontBold, TextSize = 11, AutoButtonColor = false, LayoutOrder = #Tab.SubTabs + 1 }, SubTabScroll)
 			bindTheme(function(T) SubBtn.TextColor3 = (Tab.ActiveSubTab == SubTab) and T.TextBright or T.TextDim end)
 			SubBtn.MouseEnter:Connect(function() if Tab.ActiveSubTab ~= SubTab then playTween(SubBtn, "color", 0.14, { TextColor3 = Theme.TextMain }, Enum.EasingStyle.Quad) end end)
 			SubBtn.MouseLeave:Connect(function() if Tab.ActiveSubTab ~= SubTab then playTween(SubBtn, "color", 0.16, { TextColor3 = Theme.TextDim }, Enum.EasingStyle.Quad) end end)
@@ -3294,7 +3294,7 @@ function Library:CreateWindow(config)
 				local SecFrame = create("Frame", { Name = "Section_" .. Section.Title, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = Theme.SectionBg, BorderSizePixel = 0, LayoutOrder = #SubTab.Sections + 1 }, colParent)
 				addCorner(SecFrame, 3)
 				local secStroke = addStroke(SecFrame, Theme.SectionBorder, 1, 0)
-				local secHeaderLbl = create("TextLabel", { Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 1), BackgroundTransparency = 1, Text = Section.Title, TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left }, SecFrame)
+				local secHeaderLbl = create("TextLabel", { Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 1), BackgroundTransparency = 1, Text = Section.Title, TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left }, SecFrame)
 				local secDiv = create("Frame", { Size = UDim2.new(1, -16, 0, 1), Position = UDim2.fromOffset(8, 27), BackgroundColor3 = Theme.Divider, BorderSizePixel = 0 }, SecFrame)
 				bindTheme(function(T) SecFrame.BackgroundColor3 = T.SectionBg; secStroke.Color = T.SectionBorder; secHeaderLbl.TextColor3 = T.TextBright; secDiv.BackgroundColor3 = T.Divider end)
 
