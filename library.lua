@@ -630,6 +630,13 @@ local function getRealPingMs()
 	return (ok and val) and math.max(0, val) or 0
 end
 
+local function getMemoryMb()
+	local ok, val = pcall(function()
+		return math.floor(Stats:GetTotalMemoryUsageMb() + 0.5)
+	end)
+	return (ok and val) and math.max(0, val) or 0
+end
+
 -- Snapshot / Restore Transparency
 local function collectFadeTarget(inst, out)
 	local entry = { Inst = inst }
@@ -878,13 +885,13 @@ function Library:CreateWindow(config)
 		for _, fn in ipairs(ThemeBindings) do safeCall(fn, Theme) end
 	end
 
-	--// Unified Text Size System (Same on Mobile & PC)
-	local DefaultTextSize      = math.clamp(math.floor(tonumber(config.TextSize) or 11), 8, 18)
-	local CustomTextSizeEnabled = (config.CustomTextSize == true)
-	local CustomTextSizeValue  = DefaultTextSize
-	local CurrentTextSize      = DefaultTextSize
-	local TextElements         = setmetatable({}, { __mode = "k" })
-	local TextFitUpdaters      = {}
+	--// Unified Text Size System (Default: Custom Text Size ON, Size 10)
+	local DefaultTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18)
+	local CustomTextSizeEnabled = (config.CustomTextSize ~= false)
+	local CustomTextSizeValue   = DefaultTextSize
+	local CurrentTextSize       = DefaultTextSize
+	local TextElements          = setmetatable({}, { __mode = "k" })
+	local TextFitUpdaters       = {}
 
 	local function registerText(inst)
 		if inst and (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then
@@ -917,17 +924,37 @@ function Library:CreateWindow(config)
 		end
 	end
 
-	local TitleText           = config.Title or "octohook"
-	local ToggleKey           = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
-	local BaseWidth           = config.Width or 560
-	local BaseHeight          = config.Height or 510
-	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
-	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://6031280882"
-	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
-	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
-	local BackdropEnabled     = (config.Backdrop ~= false)
-	local WatermarkEnabled    = (config.Watermark ~= false)
-	local KeybindListEnabled  = (config.KeybindList ~= false)
+	local TitleText              = config.Title or "octohook"
+	local ToggleKey              = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
+	local BaseWidth              = config.Width or 560
+	local BaseHeight             = config.Height or 510
+	local CheckerImage           = config.CheckerImage or "rbxassetid://3887014957"
+	local DefaultSettingsIcon    = config.SettingsIcon or "rbxassetid://6031280882"
+	local ConfigStore            = createConfigStorage(config.ConfigFolder or "OctohookUI")
+	local BackdropAlpha          = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
+	local BackdropEnabled        = (config.Backdrop ~= false)
+	local WatermarkEnabled       = (config.Watermark ~= false)
+	local KeybindListEnabled     = (config.KeybindList ~= false)
+
+	-- Watermark & Keybind List Sub-Setting States
+	local WATERMARK_OPTIONS = { "User", "Avatar", "FPS", "Ping", "Mem", "Clock" }
+	local WatermarkItems = {
+		User   = true,
+		Avatar = true,
+		FPS    = true,
+		Ping   = true,
+		Mem    = true,
+		Clock  = true,
+	}
+	if type(config.WatermarkItems) == "table" then
+		table.clear(WatermarkItems)
+		for _, item in ipairs(config.WatermarkItems) do
+			WatermarkItems[tostring(item)] = true
+		end
+	end
+
+	local KeybindShowOnlyEnabled = (config.KeybindShowOnlyEnabled == true)
+	local KeybindBgTransparency  = math.clamp(tonumber(config.KeybindTransparency) or 0.08, 0, 1)
 
 	local Connections = {}
 	local function track(conn) table.insert(Connections, conn); return conn end
@@ -1106,7 +1133,7 @@ function Library:CreateWindow(config)
 		end))
 	end
 
-	--// Live Watermark (Crisp 2px Corner)
+	--// Live Watermark (Crisp 2px Corner + Avatar / User / FPS / Ping / Mem / Clock)
 	local WatermarkFrame = create("Frame", {
 		Name = "Watermark",
 		Size = UDim2.fromOffset(0, 22),
@@ -1135,10 +1162,37 @@ function Library:CreateWindow(config)
 	addCorner(wmTopBar, 1)
 	local wmGrad = addGradient(wmTopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
 
-	local wmLabel = registerText(create("TextLabel", {
-		Name = "WatermarkText",
+	local wmContent = create("Frame", {
+		Name = "WatermarkContent",
 		Size = UDim2.new(0, 0, 1, -2),
 		Position = UDim2.fromOffset(0, 2),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		ZIndex = 23,
+	}, WatermarkFrame)
+	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wmContent)
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 6),
+	}, wmContent)
+
+	local wmAvatar = create("ImageLabel", {
+		Name = "WatermarkAvatar",
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		Image = (LocalPlayer and LocalPlayer.UserId) and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=48&h=48") or "",
+		Visible = WatermarkItems.Avatar == true,
+		LayoutOrder = 1,
+		ZIndex = 23,
+	}, wmContent)
+	addCorner(wmAvatar, 2)
+
+	local wmLabel = registerText(create("TextLabel", {
+		Name = "WatermarkText",
+		Size = UDim2.new(0, 0, 1, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		RichText = true,
@@ -1146,24 +1200,28 @@ function Library:CreateWindow(config)
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
 		TextSize = CurrentTextSize,
+		LayoutOrder = 2,
 		ZIndex = 23,
-	}, WatermarkFrame))
-	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wmLabel)
+	}, wmContent))
 
 	local playerDisplay = (LocalPlayer and LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName) or (LocalPlayer and LocalPlayer.Name) or "Player"
 	local function updateWatermarkText()
-		local ping = getRealPingMs()
+		wmAvatar.Visible = (WatermarkItems.Avatar == true)
 		local sep = string.format(' <font color="%s">|</font> ', colorToHex(Theme.TextDim))
-		wmLabel.Text = formatTitleRichText(TitleText, Theme.Accent)
-			.. sep .. escapeRichText(playerDisplay)
-			.. sep .. tostring(currentFps) .. " fps"
-			.. sep .. tostring(ping) .. " ms"
+		local parts = { formatTitleRichText(TitleText, Theme.Accent) }
+		if WatermarkItems.User then table.insert(parts, escapeRichText(playerDisplay)) end
+		if WatermarkItems.FPS then table.insert(parts, tostring(currentFps) .. " fps") end
+		if WatermarkItems.Ping then table.insert(parts, tostring(getRealPingMs()) .. " ms") end
+		if WatermarkItems.Mem then table.insert(parts, tostring(getMemoryMb()) .. " mb") end
+		if WatermarkItems.Clock then table.insert(parts, os.date("%H:%M:%S")) end
+		wmLabel.Text = table.concat(parts, sep)
 	end
 
 	bindTheme(function(T)
 		WatermarkFrame.BackgroundColor3 = T.Background
 		wmOuter.Color = T.Outline
 		wmInline.Color = T.Inline
+		wmAvatar.BackgroundColor3 = T.Element
 		setThreeStopGradient(wmGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
 		wmLabel.TextColor3 = T.TextBright
 		updateWatermarkText()
@@ -1183,7 +1241,7 @@ function Library:CreateWindow(config)
 		Size = UDim2.fromOffset(162, 24),
 		Position = UDim2.fromOffset(12, 48),
 		BackgroundColor3 = Theme.Background,
-		BackgroundTransparency = 0.08,
+		BackgroundTransparency = KeybindBgTransparency,
 		BorderSizePixel = 0,
 		Active = true,
 		Visible = KeybindListEnabled,
@@ -1235,6 +1293,7 @@ function Library:CreateWindow(config)
 
 	bindTheme(function(T)
 		KeybindListFrame.BackgroundColor3 = T.Background
+		KeybindListFrame.BackgroundTransparency = KeybindBgTransparency
 		kbOuter.Color = T.Outline
 		kbInline.Color = T.Inline
 		setThreeStopGradient(kbGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
@@ -1248,13 +1307,14 @@ function Library:CreateWindow(config)
 		for _, child in ipairs(kbBody:GetChildren()) do
 			if child:IsA("GuiObject") then child:Destroy() end
 		end
+		KeybindListFrame.BackgroundTransparency = KeybindBgTransparency
 		if not KeybindListEnabled then KeybindListFrame.Visible = false; return end
 		local shown = 0
 		local rowH = math.max(14, CurrentTextSize + 4)
 		for _, info in ipairs(KeybindEntries) do
 			local key = info.GetKey()
-			if key ~= nil then
-				local active = info.IsActive and info.IsActive() or false
+			local active = info.IsActive and info.IsActive() or false
+			if key ~= nil and (not KeybindShowOnlyEnabled or active) then
 				local keyStr = "[" .. formatKeyName(key) .. "]"
 				local keyW = measureTextWidth(keyStr, CurrentTextSize, Theme.FontBold) + 4
 				shown += 1
@@ -3090,9 +3150,28 @@ function Library:CreateWindow(config)
 		WatermarkFrame.Visible = WatermarkEnabled
 		if WatermarkEnabled then updateWatermarkText() end
 	end
+	function Window:SetWatermarkItems(list)
+		table.clear(WatermarkItems)
+		if type(list) == "table" then
+			for _, item in ipairs(list) do
+				WatermarkItems[tostring(item)] = true
+			end
+		end
+		updateWatermarkText()
+	end
 	function Window:SetKeybindListEnabled(state)
 		KeybindListEnabled = (state == true)
 		refreshKeybindListUI()
+	end
+	function Window:SetKeybindShowOnlyEnabled(state)
+		KeybindShowOnlyEnabled = (state == true)
+		refreshKeybindListUI()
+	end
+	function Window:SetKeybindBackgroundTransparency(val)
+		local num = tonumber(val)
+		if not num then return end
+		KeybindBgTransparency = math.clamp(num, 0, 1)
+		KeybindListFrame.BackgroundTransparency = KeybindBgTransparency
 	end
 	function Window:SetCustomTextSizeEnabled(state)
 		CustomTextSizeEnabled = (state == true)
@@ -3458,8 +3537,39 @@ function Library:CreateWindow(config)
 
 		local menuSec = sub:AddSection("Menu", "Right")
 		menuSec:AddToggle({ Name = "Dark Backdrop", Default = BackdropEnabled, Flag = "ui_backdrop", Callback = function(v) Window:SetBackdropEnabled(v) end })
-		menuSec:AddToggle({ Name = "Show Watermark", Default = WatermarkEnabled, Flag = "ui_watermark", Callback = function(v) Window:SetWatermarkEnabled(v) end })
-		menuSec:AddToggle({ Name = "Show Keybind List", Default = KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
+
+		local wmDefaultList = {}
+		for _, opt in ipairs(WATERMARK_OPTIONS) do
+			if WatermarkItems[opt] then table.insert(wmDefaultList, opt) end
+		end
+		local wmToggle = menuSec:AddToggle({ Name = "Show Watermark", Default = WatermarkEnabled, Flag = "ui_watermark", Callback = function(v) Window:SetWatermarkEnabled(v) end })
+		local wmSub = wmToggle:AddSubSettings({ Title = "Watermark Settings", Width = 216 })
+		wmSub:AddMultiDropdown({
+			Name = "Elements",
+			Options = WATERMARK_OPTIONS,
+			Default = wmDefaultList,
+			Flag = "ui_watermark_items",
+			Callback = function(selected) Window:SetWatermarkItems(selected) end,
+		})
+
+		local kbToggle = menuSec:AddToggle({ Name = "Show Keybind List", Default = KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
+		local kbSub = kbToggle:AddSubSettings({ Title = "Keybind List Settings", Width = 216 })
+		kbSub:AddToggle({
+			Name = "Show Only Enabled",
+			Default = KeybindShowOnlyEnabled,
+			Flag = "ui_keybind_only_enabled",
+			Callback = function(v) Window:SetKeybindShowOnlyEnabled(v) end,
+		})
+		kbSub:AddSlider({
+			Name = "Background Transparency",
+			Min = 0,
+			Max = 1,
+			Step = 0.05,
+			Default = KeybindBgTransparency,
+			Flag = "ui_keybind_bg_transparency",
+			Callback = function(v) Window:SetKeybindBackgroundTransparency(v) end,
+		})
+
 		menuSec:AddToggle({ Name = "Custom Text Size", Default = CustomTextSizeEnabled, Flag = "ui_custom_text_size", Callback = function(v) Window:SetCustomTextSizeEnabled(v) end })
 		menuSec:AddSlider({ Name = "Text Size", Min = 8, Max = 18, Step = 1, Default = CustomTextSizeValue, Suffix = "px", Flag = "ui_text_size", Callback = function(v) Window:SetTextSize(v) end })
 		menuSec:AddKeybind({ Name = "Toggle Key", Default = ToggleKey, Flag = "menu_toggle_key", HideInList = true, ChangedCallback = function(newKey) ToggleKey = newKey end })
