@@ -716,15 +716,53 @@ local function drawSearchIcon(parent, color)
 	return rs, handle
 end
 
-local function drawDownTriangle(parent, color)
-	local holder = create("Frame", { Size = UDim2.fromOffset(7, 5), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -12, 0.5, 0), BackgroundTransparency = 1, Active = false }, parent)
-	local bars = {}
-	local widths = { 7, 5, 3, 1 }
-	for row, w in ipairs(widths) do
-		local bar = create("Frame", { Size = UDim2.fromOffset(w, 1), Position = UDim2.fromOffset(math.floor((7 - w) / 2), row - 1), BackgroundColor3 = color, BorderSizePixel = 0 }, holder)
-		table.insert(bars, bar)
+local function drawPlusIcon(parent, color)
+	local holder = create("Frame", {
+		Size = UDim2.fromOffset(9, 9),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		BackgroundTransparency = 1,
+		Active = false,
+	}, parent)
+	local hBar = create("Frame", {
+		Size = UDim2.fromOffset(9, 1.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+	}, holder)
+	addCorner(hBar, 99)
+	local vBar = create("Frame", {
+		Size = UDim2.fromOffset(1.5, 9),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+	}, holder)
+	addCorner(vBar, 99)
+	return holder, { hBar, vBar }
+end
+
+local function drawThreeDotsIcon(parent, color)
+	local holder = create("Frame", {
+		Size = UDim2.fromOffset(13, 3),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Active = false,
+	}, parent)
+	local dots = {}
+	for i = 0, 2 do
+		local dot = create("Frame", {
+			Size = UDim2.fromOffset(3, 3),
+			Position = UDim2.fromOffset(i * 5, 0),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+		}, holder)
+		addCorner(dot, 99)
+		table.insert(dots, dot)
 	end
-	return holder, bars
+	return holder, dots
 end
 
 local function createCheckerboard(parent, imageId, cornerRadius, tilePx, zIndex)
@@ -910,7 +948,7 @@ function Library:CreateWindow(config)
 	local BaseWidth           = config.Width or 560
 	local BaseHeight          = config.Height or 510
 	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
-	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://6031280882"
+	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://16844850763"
 	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
 	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
 	local BackdropEnabled     = (config.Backdrop ~= false)
@@ -1734,7 +1772,6 @@ function Library:CreateWindow(config)
 
 	local function styleDropdownButton(ref, isSel, animate)
 		local btn, lbl, bar = ref.Button, ref.Label, ref.Bar
-		-- Subtle faint fill on the selected dropdown option
 		local targetBg = isSel and shiftValue(Theme.Element, 0.02) or Theme.Element
 		local targetTxt = isSel and Theme.TextBright or Theme.TextValue
 		local targetPos = isSel and UDim2.fromOffset(11, 0) or UDim2.fromOffset(7, 0)
@@ -1984,7 +2021,7 @@ function Library:CreateWindow(config)
 		if dropLastObj == ddObj and DropPanel.Visible and dropProgress > 0 then
 			syncOverlayCatcher()
 			if ddObj._stroke then playTween(ddObj._stroke, "color", 0.14, { Color = Theme.Accent }, Enum.EasingStyle.Quad) end
-			if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.22, { Rotation = 180 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
+			if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.22, { Rotation = 45 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 			animateDropdownTo(true, false)
 			return
 		end
@@ -2014,7 +2051,7 @@ function Library:CreateWindow(config)
 
 		syncOverlayCatcher()
 		if ddObj._stroke then playTween(ddObj._stroke, "color", 0.14, { Color = Theme.Accent }, Enum.EasingStyle.Quad) end
-		if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.24, { Rotation = 180 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
+		if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.24, { Rotation = 45 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 		animateDropdownTo(true, false)
 	end
 
@@ -2406,7 +2443,7 @@ function Library:CreateWindow(config)
 			addCorner(BoxBtn, 3)
 			local boxStroke = addStroke(BoxBtn, Theme.ControlBorder, 1, 0)
 			local ValueLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn))
-			local arrowIcon, arrowBars = drawDownTriangle(BoxBtn, Theme.TextValue)
+			local arrowIcon, arrowBars = drawPlusIcon(BoxBtn, Theme.TextValue)
 			arrowIcon.ZIndex = zBase + 1
 			for _, b in ipairs(arrowBars) do b.ZIndex = zBase + 1 end
 
@@ -2798,25 +2835,65 @@ function Library:CreateWindow(config)
 				return KeyObj
 			end
 
-			--// Clean Sub-Settings Popup (No Topbar, No Close X Button, Pure Smooth Fade)
+			--// Clean Sub-Settings Popup (3-Dot Default + rbxassetid://16844850763 Support)
 			if allowSubSettings then
 				function ToggleObj:AddSubSettings(subCfg)
 					subCfg = subCfg or {}
 					local iconAsset = subCfg.Icon or DefaultSettingsIcon
+					local useDots = (subCfg.UseDots ~= false) and (subCfg.Icon == nil)
 					local popW = subCfg.Width or 216
 					local maxPopH = subCfg.MaxHeight or 270
 					local popTitle = subCfg.Title or (name .. " Settings")
 
-					local GearBtn = create("ImageButton", {
+					local GearBtn = create("TextButton", {
 						Name = "SubSettingsBtn",
-						Size = UDim2.fromOffset(14, 14),
+						Size = UDim2.fromOffset(16, 14),
+						BackgroundColor3 = Theme.Element,
 						BackgroundTransparency = 1,
-						Image = iconAsset,
-						ImageColor3 = Theme.TextDim,
+						Text = "",
 						AutoButtonColor = false,
 						LayoutOrder = 20,
 						ZIndex = zBase + 3,
 					}, AddonHolder)
+					addCorner(GearBtn, 3)
+
+					local dotHolder, dotFrames
+					local gearIconImg
+
+					if useDots then
+						dotHolder, dotFrames = drawThreeDotsIcon(GearBtn, Theme.TextDim)
+						dotHolder.ZIndex = zBase + 4
+						for _, d in ipairs(dotFrames) do d.ZIndex = zBase + 4 end
+					else
+						gearIconImg = create("ImageLabel", {
+							Size = UDim2.fromOffset(12, 12),
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromScale(0.5, 0.5),
+							BackgroundTransparency = 1,
+							Image = iconAsset,
+							ImageColor3 = Theme.TextDim,
+							Active = false,
+							ZIndex = zBase + 4,
+						}, GearBtn)
+					end
+
+					local function setSubIconColor(col, dur)
+						if dotFrames then
+							for _, d in ipairs(dotFrames) do
+								if dur then
+									playTween(d, "tint", dur, { BackgroundColor3 = col }, Enum.EasingStyle.Sine)
+								else
+									d.BackgroundColor3 = col
+								end
+							end
+						elseif gearIconImg then
+							if dur then
+								playTween(gearIconImg, "tint", dur, { ImageColor3 = col }, Enum.EasingStyle.Sine)
+							else
+								gearIconImg.ImageColor3 = col
+							end
+						end
+					end
 
 					local PopScale = create("UIScale", { Scale = CurrentScale })
 					local Popup = create("Frame", {
@@ -2894,7 +2971,8 @@ function Library:CreateWindow(config)
 					end
 
 					bindTheme(function(T)
-						GearBtn.ImageColor3 = SubObj._isOpen and T.Accent or T.TextDim
+						GearBtn.BackgroundColor3 = T.Element
+						setSubIconColor(SubObj._isOpen and T.Accent or T.TextDim)
 						Popup.BackgroundColor3 = T.Background
 						pOuter.Color = T.Outline
 						pInline.Color = T.Inline
@@ -2924,7 +3002,8 @@ function Library:CreateWindow(config)
 						Popup.Position = UDim2.fromOffset(pos.X, pos.Y)
 						PopScale.Scale = CurrentScale
 
-						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.Accent }, Enum.EasingStyle.Sine)
+						playTween(GearBtn, "bg", 0.14, { BackgroundTransparency = 0.5 }, Enum.EasingStyle.Quad)
+						setSubIconColor(Theme.Accent, 0.16)
 
 						if not self._fadeSnap then
 							self._fadeSnap = captureFadeSnapshot(Popup)
@@ -2955,7 +3034,8 @@ function Library:CreateWindow(config)
 						if not self._isOpen and not Popup.Visible then return end
 						self._isOpen = false
 						removeSpring(springId)
-						playTween(GearBtn, "tint", 0.16, { ImageColor3 = Theme.TextDim }, Enum.EasingStyle.Sine)
+						playTween(GearBtn, "bg", 0.14, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+						setSubIconColor(Theme.TextDim, 0.16)
 						if Window._openSubSettings == self then Window._openSubSettings = nil end
 						PopScale.Scale = CurrentScale
 						if instant then
@@ -2993,8 +3073,18 @@ function Library:CreateWindow(config)
 						if SubObj._isOpen then SubObj:Close(true) end
 					end)
 
-					GearBtn.MouseEnter:Connect(function() if not SubObj._isOpen then playTween(GearBtn, "tint", 0.12, { ImageColor3 = Theme.TextBright }, Enum.EasingStyle.Quad) end end)
-					GearBtn.MouseLeave:Connect(function() if not SubObj._isOpen then playTween(GearBtn, "tint", 0.14, { ImageColor3 = Theme.TextDim }, Enum.EasingStyle.Quad) end end)
+					GearBtn.MouseEnter:Connect(function()
+						if not SubObj._isOpen then
+							playTween(GearBtn, "bg", 0.12, { BackgroundTransparency = 0.65 }, Enum.EasingStyle.Quad)
+							setSubIconColor(Theme.TextBright, 0.12)
+						end
+					end)
+					GearBtn.MouseLeave:Connect(function()
+						if not SubObj._isOpen then
+							playTween(GearBtn, "bg", 0.14, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+							setSubIconColor(Theme.TextDim, 0.14)
+						end
+					end)
 
 					track(GearBtn.Activated:Connect(function()
 						if SubObj._isOpen then
