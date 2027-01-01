@@ -867,12 +867,12 @@ function Library:CreateWindow(config)
 	end
 
 	--// Unified Text Size System (Same on Mobile & PC)
-	local DefaultTextSize      = math.clamp(math.floor(tonumber(config.TextSize) or 11), 8, 18)
+	local DefaultTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18)
 	local CustomTextSizeEnabled = (config.CustomTextSize == true)
-	local CustomTextSizeValue  = DefaultTextSize
-	local CurrentTextSize      = DefaultTextSize
-	local TextElements         = setmetatable({}, { __mode = "k" })
-	local TextFitUpdaters      = {}
+	local CustomTextSizeValue   = DefaultTextSize
+	local CurrentTextSize       = DefaultTextSize
+	local TextElements          = setmetatable({}, { __mode = "k" })
+	local TextFitUpdaters       = {}
 
 	local function registerText(inst)
 		if inst and (inst:IsA("TextLabel") or inst:IsA("TextButton") or inst:IsA("TextBox")) then
@@ -1114,19 +1114,18 @@ function Library:CreateWindow(config)
 
 	local wmTopBar = create("Frame", {
 		Name = "_AccentLine",
-		Size = UDim2.new(1, -2, 0, 2),
+		Size = UDim2.new(1, -2, 0, 1),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 23,
 	}, WatermarkFrame)
-	addCorner(wmTopBar, 1)
 	local wmGrad = addGradient(wmTopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
 
 	local wmLabel = registerText(create("TextLabel", {
 		Name = "WatermarkText",
-		Size = UDim2.new(0, 0, 1, -2),
-		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.new(0, 0, 1, -1),
+		Position = UDim2.fromOffset(0, 1),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		RichText = true,
@@ -1182,18 +1181,17 @@ function Library:CreateWindow(config)
 	local kbOuter, kbInline = applyDoubleBorder(KeybindListFrame, Theme.Outline, Theme.Inline, 2)
 
 	local kbTopBar = create("Frame", {
-		Size = UDim2.new(1, -2, 0, 2),
+		Size = UDim2.new(1, -2, 0, 1),
 		Position = UDim2.fromOffset(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 22,
 	}, KeybindListFrame)
-	addCorner(kbTopBar, 1)
 	local kbGrad = addGradient(kbTopBar, { Theme.AccentGradEnd, Theme.AccentGradMid, Theme.AccentGradStart }, 0)
 
 	local kbTitle = registerText(create("TextLabel", {
 		Size = UDim2.new(1, -14, 0, 20),
-		Position = UDim2.fromOffset(7, 3),
+		Position = UDim2.fromOffset(7, 2),
 		BackgroundTransparency = 1,
 		Text = "Keybinds",
 		TextColor3 = Theme.TextBright,
@@ -1347,6 +1345,7 @@ function Library:CreateWindow(config)
 	local TitleLabel = registerText(create("TextLabel", {
 		Name = "WindowTitle",
 		Size = UDim2.fromOffset(195, 30),
+		Position = UDim2.fromOffset(0, -2),
 		BackgroundTransparency = 1,
 		RichText = true,
 		Text = formatTitleRichText(TitleText, Theme.Accent),
@@ -1406,7 +1405,7 @@ function Library:CreateWindow(config)
 
 	--// ROW 2: Search Bar
 	local SearchBarRow = create("Frame", { Name = "SearchRow", Size = UDim2.new(1, -24, 0, 26), Position = UDim2.fromOffset(12, 34), BackgroundTransparency = 1, ZIndex = 12 }, MainFrame)
-	local SearchFrame = create("Frame", { Name = "SearchBox", Size = UDim2.new(0.57, 0, 0, 24), BackgroundColor3 = Theme.Element, BorderSizePixel = 0 }, SearchBarRow)
+	local SearchFrame = create("Frame", { Name = "SearchBox", Size = UDim2.new(0.48, 0, 0, 24), BackgroundColor3 = Theme.Element, BorderSizePixel = 0 }, SearchBarRow)
 	addCorner(SearchFrame, 3)
 	local searchStroke = addStroke(SearchFrame, Theme.ControlBorder, 1, 0)
 	local searchRingStroke, searchHandle = drawSearchIcon(SearchFrame, Theme.TextDim)
