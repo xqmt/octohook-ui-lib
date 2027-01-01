@@ -246,6 +246,12 @@ local function shiftValue(c, delta)
 	return Color3.fromHSV(h, s, math.clamp(v + delta, 0, 1))
 end
 
+local function getDefaultAccentEnd(acc)
+	local ah, as, av = acc:ToHSV()
+	local isMono = (as < 0.06)
+	return Color3.fromHSV(ah, isMono and 0 or math.clamp(as + 0.06, 0, 1), math.clamp(av * 0.78, 0.05, 0.76))
+end
+
 local function buildPalette(core)
 	local bg  = core.Background
 	local el  = core.Element
@@ -257,8 +263,8 @@ local function buildPalette(core)
 	local isMono = (as < 0.06)
 
 	local gradStart = Color3.fromHSV(ah, isMono and 0 or math.clamp(as * 0.92, 0, 1), math.clamp(av + 0.07, 0.12, 0.98))
-	local gradMid   = Color3.fromHSV(ah, isMono and 0 or as, math.clamp(av, 0.08, 0.92))
-	local gradEnd   = Color3.fromHSV(ah, isMono and 0 or math.clamp(as + 0.06, 0, 1), math.clamp(av * 0.78, 0.05, 0.76))
+	local gradEnd   = (typeof(core.AccentEnd) == "Color3") and core.AccentEnd or getDefaultAccentEnd(acc)
+	local gradMid   = acc:Lerp(gradEnd, 0.45)
 
 	return {
 		Outline         = core.Outline,
@@ -279,6 +285,7 @@ local function buildPalette(core)
 		TextValue       = dim:Lerp(txt, 0.36),
 		TextDim         = dim,
 		Accent          = acc,
+		AccentEnd       = gradEnd,
 		AccentGradStart = gradStart,
 		AccentGradMid   = gradMid,
 		AccentGradEnd   = gradEnd,
@@ -718,14 +725,14 @@ end
 
 local function drawPlusIcon(parent, color)
 	local holder = create("Frame", {
-		Size = UDim2.fromOffset(9, 9),
+		Size = UDim2.fromOffset(7, 7),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
+		Position = UDim2.new(1, -11, 0.5, 0),
 		BackgroundTransparency = 1,
 		Active = false,
 	}, parent)
 	local hBar = create("Frame", {
-		Size = UDim2.fromOffset(9, 1.5),
+		Size = UDim2.fromOffset(7, 1),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = color,
@@ -733,7 +740,7 @@ local function drawPlusIcon(parent, color)
 	}, holder)
 	addCorner(hBar, 99)
 	local vBar = create("Frame", {
-		Size = UDim2.fromOffset(1.5, 9),
+		Size = UDim2.fromOffset(1, 7),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundColor3 = color,
@@ -745,7 +752,7 @@ end
 
 local function drawThreeDotsIcon(parent, color)
 	local holder = create("Frame", {
-		Size = UDim2.fromOffset(13, 3),
+		Size = UDim2.fromOffset(10, 2),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundTransparency = 1,
@@ -754,8 +761,8 @@ local function drawThreeDotsIcon(parent, color)
 	local dots = {}
 	for i = 0, 2 do
 		local dot = create("Frame", {
-			Size = UDim2.fromOffset(3, 3),
-			Position = UDim2.fromOffset(i * 5, 0),
+			Size = UDim2.fromOffset(2, 2),
+			Position = UDim2.fromOffset(i * 4, 0),
 			BackgroundColor3 = color,
 			BorderSizePixel = 0,
 		}, holder)
@@ -884,10 +891,15 @@ function Library:CreateWindow(config)
 	end
 	if type(config.Theme) == "table" then
 		for k, v in pairs(config.Theme) do
-			if CoreTheme[k] ~= nil and typeof(v) == "Color3" then CoreTheme[k] = v end
+			if typeof(v) == "Color3" then CoreTheme[k] = v end
 		end
 	end
 	if config.Accent and typeof(config.Accent) == "Color3" then CoreTheme.Accent = config.Accent end
+	if typeof(config.AccentEnd) == "Color3" then
+		CoreTheme.AccentEnd = config.AccentEnd
+	elseif CoreTheme.AccentEnd == nil then
+		CoreTheme.AccentEnd = getDefaultAccentEnd(CoreTheme.Accent)
+	end
 
 	local Theme = buildPalette(CoreTheme)
 	local ThemeBindings = {}
@@ -1750,7 +1762,13 @@ function Library:CreateWindow(config)
 		DropScroll.ScrollBarImageTransparency = 1 - eased * 0.65
 		dropOuterStroke.Transparency = 1 - eased
 		dropInlineStroke.Transparency = 1 - eased
+
 		local dd = dropLastObj
+		-- Synchronize icon rotation directly with dropdown spring to eliminate closing jitter
+		if dd and dd._arrow and dd._arrow.Parent then
+			dd._arrow.Rotation = 45 * eased
+		end
+
 		for _, ref in ipairs(dropButtonRefs) do
 			ref.Button.BackgroundTransparency = 1 - eased
 			if ref.Label then ref.Label.TextTransparency = 1 - eased end
@@ -1864,7 +1882,7 @@ function Library:CreateWindow(config)
 			return
 		end
 		if opening then DropPanel.Visible = true; applyDropdownVisualFrame(easeOutQuart(dropProgress)) end
-		local duration = opening and 0.24 or 0.19
+		local duration = opening and 0.24 or 0.20
 		addSpring("Dropdown", function(dt)
 			if opening then
 				dropProgress = math.min(1, dropProgress + dt / duration)
@@ -1891,11 +1909,16 @@ function Library:CreateWindow(config)
 	local function closeDropdown(instant)
 		local prev = Window._openDropdown
 		Window._openDropdown = nil
-		if prev then
-			if prev._stroke then playTween(prev._stroke, "color", 0.18, { Color = Theme.ControlBorder }) end
-			if prev._arrow then playTween(prev._arrow, "rot", 0.22, { Rotation = 0 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
+		if prev and prev._stroke then
+			playTween(prev._stroke, "color", 0.18, { Color = Theme.ControlBorder })
 		end
-		if not DropPanel.Visible and dropProgress <= 0 then return end
+		if not DropPanel.Visible and dropProgress <= 0 then
+			if prev and prev._arrow then prev._arrow.Rotation = 0 end
+			return
+		end
+		if instant and prev and prev._arrow then
+			prev._arrow.Rotation = 0
+		end
 		animateDropdownTo(false, instant)
 	end
 
@@ -2011,17 +2034,18 @@ function Library:CreateWindow(config)
 	local function openDropdown(ddObj, boxFrame)
 		if Window._openDropdown == ddObj then closeDropdown(false); syncOverlayCatcher(); return end
 		closeColorPopup(false)
+		if dropLastObj and dropLastObj ~= ddObj and dropLastObj._arrow then
+			dropLastObj._arrow.Rotation = 0
+		end
 		if Window._openDropdown then
 			local prev = Window._openDropdown
 			if prev._stroke then playTween(prev._stroke, "color", 0.16, { Color = Theme.ControlBorder }) end
-			if prev._arrow then playTween(prev._arrow, "rot", 0.18, { Rotation = 0 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 		end
 		Window._openDropdown = ddObj
 
 		if dropLastObj == ddObj and DropPanel.Visible and dropProgress > 0 then
 			syncOverlayCatcher()
 			if ddObj._stroke then playTween(ddObj._stroke, "color", 0.14, { Color = Theme.Accent }, Enum.EasingStyle.Quad) end
-			if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.22, { Rotation = 45 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 			animateDropdownTo(true, false)
 			return
 		end
@@ -2051,7 +2075,6 @@ function Library:CreateWindow(config)
 
 		syncOverlayCatcher()
 		if ddObj._stroke then playTween(ddObj._stroke, "color", 0.14, { Color = Theme.Accent }, Enum.EasingStyle.Quad) end
-		if ddObj._arrow then playTween(ddObj._arrow, "rot", 0.24, { Rotation = 45 }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out) end
 		animateDropdownTo(true, false)
 	end
 
@@ -2442,7 +2465,7 @@ function Library:CreateWindow(config)
 			local BoxBtn = create("TextButton", { Size = UDim2.new(1, 0, 0, 23), Position = UDim2.fromOffset(0, 18), BackgroundColor3 = Theme.Element, Text = "", AutoButtonColor = false, ZIndex = zBase }, Row)
 			addCorner(BoxBtn, 3)
 			local boxStroke = addStroke(BoxBtn, Theme.ControlBorder, 1, 0)
-			local ValueLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn))
+			local ValueLbl = registerText(create("TextLabel", { Size = UDim2.new(1, -26, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = zBase + 1 }, BoxBtn))
 			local arrowIcon, arrowBars = drawPlusIcon(BoxBtn, Theme.TextValue)
 			arrowIcon.ZIndex = zBase + 1
 			for _, b in ipairs(arrowBars) do b.ZIndex = zBase + 1 end
@@ -2681,7 +2704,7 @@ function Library:CreateWindow(config)
 			return SliderObj
 		end
 
-		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings (no topbar, no X button, fixed scale)
+		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings
 		function TargetObj:AddToggle(tCfg)
 			tCfg = tCfg or {}
 			local name = tCfg.Name or tCfg.Title or "Toggle"
@@ -2835,7 +2858,7 @@ function Library:CreateWindow(config)
 				return KeyObj
 			end
 
-			--// Clean Sub-Settings Popup (3-Dot Default + rbxassetid://16844850763 Support)
+			--// Clean Sub-Settings Popup (Compact 3-Dot Default + rbxassetid://16844850763 Support)
 			if allowSubSettings then
 				function ToggleObj:AddSubSettings(subCfg)
 					subCfg = subCfg or {}
@@ -2847,7 +2870,7 @@ function Library:CreateWindow(config)
 
 					local GearBtn = create("TextButton", {
 						Name = "SubSettingsBtn",
-						Size = UDim2.fromOffset(16, 14),
+						Size = UDim2.fromOffset(14, 12),
 						BackgroundColor3 = Theme.Element,
 						BackgroundTransparency = 1,
 						Text = "",
@@ -2855,7 +2878,7 @@ function Library:CreateWindow(config)
 						LayoutOrder = 20,
 						ZIndex = zBase + 3,
 					}, AddonHolder)
-					addCorner(GearBtn, 3)
+					addCorner(GearBtn, 2)
 
 					local dotHolder, dotFrames
 					local gearIconImg
@@ -2866,7 +2889,7 @@ function Library:CreateWindow(config)
 						for _, d in ipairs(dotFrames) do d.ZIndex = zBase + 4 end
 					else
 						gearIconImg = create("ImageLabel", {
-							Size = UDim2.fromOffset(12, 12),
+							Size = UDim2.fromOffset(10, 10),
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(0.5, 0.5),
 							BackgroundTransparency = 1,
@@ -3196,8 +3219,11 @@ function Library:CreateWindow(config)
 		local preset = THEME_PRESETS[presetName]
 		if not preset then return false end
 		for k, col in pairs(preset) do CoreTheme[k] = col end
+		CoreTheme.AccentEnd = preset.AccentEnd or getDefaultAccentEnd(CoreTheme.Accent)
 		refreshAllThemeBindings()
-		for k, picker in pairs(ThemePickers) do if preset[k] then picker:SetColor(preset[k], 1, true) end end
+		for k, picker in pairs(ThemePickers) do
+			if CoreTheme[k] then picker:SetColor(CoreTheme[k], 1, true) end
+		end
 		return true
 	end
 	function Window:GetCoreTheme()
@@ -3505,7 +3531,7 @@ function Library:CreateWindow(config)
 			{ Key = "Outline", Label = "Outline" }, { Key = "Inline", Label = "Inline" },
 			{ Key = "Element", Label = "Element" }, { Key = "Text", Label = "Text" },
 			{ Key = "TextDim", Label = "Text Dim" }, { Key = "Background", Label = "Background" },
-			{ Key = "Accent", Label = "Accent" },
+			{ Key = "Accent", Label = "Accent" }, { Key = "AccentEnd", Label = "Gradient End" },
 		}) do
 			ThemePickers[item.Key] = themeSec:AddColorPicker({ Name = item.Label, Default = CoreTheme[item.Key], Alpha = 1, NoConfig = true, Callback = function(col) Window:SetThemeColor(item.Key, col, true) end })
 		end
