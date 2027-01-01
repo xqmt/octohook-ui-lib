@@ -263,7 +263,7 @@ local function buildPalette(core)
 	local isMono = (as < 0.06)
 
 	local gradStart = Color3.fromHSV(ah, isMono and 0 or math.clamp(as * 0.92, 0, 1), math.clamp(av + 0.07, 0.12, 0.98))
-	local gradEnd   = getDefaultAccentEnd(acc)
+	local gradEnd   = (typeof(core.AccentEnd) == "Color3") and core.AccentEnd or getDefaultAccentEnd(acc)
 	local gradMid   = acc:Lerp(gradEnd, 0.45)
 
 	return {
@@ -285,6 +285,7 @@ local function buildPalette(core)
 		TextValue       = dim:Lerp(txt, 0.36),
 		TextDim         = dim,
 		Accent          = acc,
+		AccentEnd       = gradEnd,
 		AccentGradStart = gradStart,
 		AccentGradMid   = gradMid,
 		AccentGradEnd   = gradEnd,
@@ -894,6 +895,11 @@ function Library:CreateWindow(config)
 		end
 	end
 	if config.Accent and typeof(config.Accent) == "Color3" then CoreTheme.Accent = config.Accent end
+	if typeof(config.AccentEnd) == "Color3" then
+		CoreTheme.AccentEnd = config.AccentEnd
+	elseif CoreTheme.AccentEnd == nil then
+		CoreTheme.AccentEnd = getDefaultAccentEnd(CoreTheme.Accent)
+	end
 
 	local Theme = buildPalette(CoreTheme)
 	local ThemeBindings = {}
@@ -949,18 +955,17 @@ function Library:CreateWindow(config)
 		end
 	end
 
-	local TitleText              = config.Title or "octohook"
-	local ToggleKey              = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
-	local BaseWidth              = config.Width or 560
-	local BaseHeight             = config.Height or 510
-	local CheckerImage           = config.CheckerImage or "rbxassetid://3887014957"
-	local DefaultSettingsIcon    = config.SettingsIcon or "rbxassetid://16844850763"
-	local ConfigStore            = createConfigStorage(config.ConfigFolder or "OctohookUI")
-	local BackdropAlpha          = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
-	local BackdropEnabled        = (config.Backdrop ~= false)
-	local WatermarkEnabled       = (config.Watermark ~= false)
-	local KeybindListEnabled     = (config.KeybindList ~= false)
-	local KeybindShowOnlyEnabled = (config.KeybindShowOnlyEnabled == true)
+	local TitleText           = config.Title or "octohook"
+	local ToggleKey           = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
+	local BaseWidth           = config.Width or 560
+	local BaseHeight          = config.Height or 510
+	local CheckerImage        = config.CheckerImage or "rbxassetid://3887014957"
+	local DefaultSettingsIcon = config.SettingsIcon or "rbxassetid://16844850763"
+	local ConfigStore         = createConfigStorage(config.ConfigFolder or "OctohookUI")
+	local BackdropAlpha       = (config.BackdropTransparency ~= nil) and config.BackdropTransparency or 0.44
+	local BackdropEnabled     = (config.Backdrop ~= false)
+	local WatermarkEnabled    = (config.Watermark ~= false)
+	local KeybindListEnabled  = (config.KeybindList ~= false)
 
 	local Connections = {}
 	local function track(conn) table.insert(Connections, conn); return conn end
@@ -1284,8 +1289,8 @@ function Library:CreateWindow(config)
 		local rowH = math.max(14, CurrentTextSize + 4)
 		for _, info in ipairs(KeybindEntries) do
 			local key = info.GetKey()
-			local active = info.IsActive and info.IsActive() or false
-			if key ~= nil and (not KeybindShowOnlyEnabled or active) then
+			if key ~= nil then
+				local active = info.IsActive and info.IsActive() or false
 				local keyStr = "[" .. formatKeyName(key) .. "]"
 				local keyW = measureTextWidth(keyStr, CurrentTextSize, Theme.FontBold) + 4
 				shown += 1
@@ -1498,59 +1503,14 @@ function Library:CreateWindow(config)
 
 	--// ROW 3: Breadcrumb & SubTabs
 	local SubHeader = create("Frame", { Name = "SubHeader", Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 68), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 12 }, MainFrame)
-	local BreadcrumbFrame = create("Frame", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1 }, SubHeader)
-	create("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Left,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, 6),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, BreadcrumbFrame)
-
-	local BreadcrumbTabLbl = registerText(create("TextLabel", {
-		Size = UDim2.fromOffset(0, 30),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		Text = "",
-		TextColor3 = Theme.TextBright,
-		FontFace = Theme.FontBold,
-		TextSize = CurrentTextSize,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		LayoutOrder = 1,
-	}, BreadcrumbFrame))
-
-	local BreadcrumbArrow = create("ImageLabel", {
-		Size = UDim2.fromOffset(10, 10),
-		BackgroundTransparency = 1,
-		Image = "rbxassetid://89144502910981",
-		ImageColor3 = Theme.TextDim,
-		ScaleType = Enum.ScaleType.Fit,
-		Visible = false,
-		LayoutOrder = 2,
-	}, BreadcrumbFrame)
-
-	local BreadcrumbSubLbl = registerText(create("TextLabel", {
-		Size = UDim2.fromOffset(0, 30),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 1,
-		Text = "",
-		TextColor3 = Theme.TextBright,
-		FontFace = Theme.FontBold,
-		TextSize = CurrentTextSize,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Visible = false,
-		LayoutOrder = 3,
-	}, BreadcrumbFrame))
-
+	local BreadcrumbLabel = registerText(create("TextLabel", { Size = UDim2.fromOffset(220, 30), BackgroundTransparency = 1, Text = "", TextColor3 = Theme.TextBright, FontFace = Theme.FontBold, TextSize = CurrentTextSize, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, SubHeader))
 	local SubTabHolder = create("Frame", { Size = UDim2.new(1, -225, 1, 0), Position = UDim2.fromOffset(225, 0), BackgroundTransparency = 1 }, SubHeader)
 	local Div2 = create("Frame", { Size = UDim2.new(1, -2, 0, 1), Position = UDim2.fromOffset(1, 98), BackgroundColor3 = Theme.Divider, BorderSizePixel = 0, ZIndex = 12 }, MainFrame)
 
 	bindTheme(function(T)
 		Div1.BackgroundColor3 = T.Divider
 		Div2.BackgroundColor3 = T.Divider
-		BreadcrumbTabLbl.TextColor3 = T.TextBright
-		BreadcrumbArrow.ImageColor3 = T.TextDim
-		BreadcrumbSubLbl.TextColor3 = T.TextBright
+		BreadcrumbLabel.TextColor3 = T.TextBright
 	end)
 
 	--// Body Area
@@ -1573,10 +1533,8 @@ function Library:CreateWindow(config)
 		end
 		table.clear(ActivePageSlides)
 		breadX, breadV, breadAlpha = 0, 0, 0
-		BreadcrumbFrame.Position = UDim2.fromOffset(0, 0)
-		BreadcrumbTabLbl.TextTransparency = 0
-		BreadcrumbSubLbl.TextTransparency = 0
-		BreadcrumbArrow.ImageTransparency = 0
+		BreadcrumbLabel.Position = UDim2.fromOffset(0, 0)
+		BreadcrumbLabel.TextTransparency = 0
 		for _, t in ipairs(Window.Tabs) do
 			local isTabActive = (t == Window.ActiveTab)
 			for _, sub in ipairs(t.SubTabs) do
@@ -1590,19 +1548,15 @@ function Library:CreateWindow(config)
 
 	local function startBreadcrumbSlide(dir)
 		breadX, breadV, breadAlpha = dir * 12, 0, 0.60
-		BreadcrumbFrame.Position = UDim2.fromOffset(math.round(breadX), 0)
-		BreadcrumbTabLbl.TextTransparency = breadAlpha
-		BreadcrumbSubLbl.TextTransparency = breadAlpha
-		BreadcrumbArrow.ImageTransparency = breadAlpha
+		BreadcrumbLabel.Position = UDim2.fromOffset(math.round(breadX), 0)
+		BreadcrumbLabel.TextTransparency = breadAlpha
 		addSpring("BreadcrumbSlide", function(dt)
 			breadX, breadV = stepCriticalSpring(breadX, breadV, 0, 22, dt)
 			breadAlpha = math.max(0, breadAlpha - dt * 3.8)
 			local done = math.abs(breadX) < 0.2 and math.abs(breadV) < 1 and breadAlpha <= 0.005
 			if done then breadX, breadV, breadAlpha = 0, 0, 0 end
-			BreadcrumbFrame.Position = UDim2.fromOffset(math.round(breadX), 0)
-			BreadcrumbTabLbl.TextTransparency = breadAlpha
-			BreadcrumbSubLbl.TextTransparency = breadAlpha
-			BreadcrumbArrow.ImageTransparency = breadAlpha
+			BreadcrumbLabel.Position = UDim2.fromOffset(math.round(breadX), 0)
+			BreadcrumbLabel.TextTransparency = breadAlpha
 			return done
 		end)
 	end
@@ -3240,10 +3194,6 @@ function Library:CreateWindow(config)
 		KeybindListEnabled = (state == true)
 		refreshKeybindListUI()
 	end
-	function Window:SetKeybindShowOnlyEnabled(state)
-		KeybindShowOnlyEnabled = (state == true)
-		refreshKeybindListUI()
-	end
 	function Window:SetCustomTextSizeEnabled(state)
 		CustomTextSizeEnabled = (state == true)
 		applyAllTextSizes()
@@ -3269,6 +3219,7 @@ function Library:CreateWindow(config)
 		local preset = THEME_PRESETS[presetName]
 		if not preset then return false end
 		for k, col in pairs(preset) do CoreTheme[k] = col end
+		CoreTheme.AccentEnd = preset.AccentEnd or getDefaultAccentEnd(CoreTheme.Accent)
 		refreshAllThemeBindings()
 		for k, picker in pairs(ThemePickers) do
 			if CoreTheme[k] then picker:SetColor(CoreTheme[k], 1, true) end
@@ -3324,19 +3275,8 @@ function Library:CreateWindow(config)
 
 	local function updateBreadcrumb()
 		local t = Window.ActiveTab
-		if not t then
-			BreadcrumbTabLbl.Text = ""
-			BreadcrumbArrow.Visible = false
-			BreadcrumbSubLbl.Visible = false
-			return
-		end
-		BreadcrumbTabLbl.Text = t.Name
-		local hasMulti = (#t.SubTabs > 1 and t.ActiveSubTab ~= nil)
-		BreadcrumbArrow.Visible = hasMulti
-		BreadcrumbSubLbl.Visible = hasMulti
-		if hasMulti then
-			BreadcrumbSubLbl.Text = t.ActiveSubTab.Name
-		end
+		if not t then BreadcrumbLabel.Text = ""; return end
+		BreadcrumbLabel.Text = (#t.SubTabs > 1 and t.ActiveSubTab) and (t.Name .. "  >  " .. t.ActiveSubTab.Name) or t.Name
 	end
 	local function updateSubBarVisibility()
 		for _, t in ipairs(Window.Tabs) do t.SubScroll.Visible = (t == Window.ActiveTab) and (#t.SubTabs > 1) end
@@ -3591,7 +3531,7 @@ function Library:CreateWindow(config)
 			{ Key = "Outline", Label = "Outline" }, { Key = "Inline", Label = "Inline" },
 			{ Key = "Element", Label = "Element" }, { Key = "Text", Label = "Text" },
 			{ Key = "TextDim", Label = "Text Dim" }, { Key = "Background", Label = "Background" },
-			{ Key = "Accent", Label = "Accent" },
+			{ Key = "Accent", Label = "Accent" }, { Key = "AccentEnd", Label = "Gradient End" },
 		}) do
 			ThemePickers[item.Key] = themeSec:AddColorPicker({ Name = item.Label, Default = CoreTheme[item.Key], Alpha = 1, NoConfig = true, Callback = function(col) Window:SetThemeColor(item.Key, col, true) end })
 		end
@@ -3622,15 +3562,9 @@ function Library:CreateWindow(config)
 		local menuSec = sub:AddSection("Menu", "Right")
 		menuSec:AddToggle({ Name = "Dark Backdrop", Default = BackdropEnabled, Flag = "ui_backdrop", Callback = function(v) Window:SetBackdropEnabled(v) end })
 		menuSec:AddToggle({ Name = "Show Watermark", Default = WatermarkEnabled, Flag = "ui_watermark", Callback = function(v) Window:SetWatermarkEnabled(v) end })
-
-		local kbListToggle = menuSec:AddToggle({ Name = "Show Keybind List", Default = KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
-		local kbListSub = kbListToggle:AddSubSettings({ Title = "Keybind List" })
-		kbListSub:AddToggle({ Name = "Show Only Enabled", Default = KeybindShowOnlyEnabled, Flag = "ui_keybind_only_enabled", Callback = function(v) Window:SetKeybindShowOnlyEnabled(v) end })
-
-		local textSizeToggle = menuSec:AddToggle({ Name = "Custom Text Size", Default = CustomTextSizeEnabled, Flag = "ui_custom_text_size", Callback = function(v) Window:SetCustomTextSizeEnabled(v) end })
-		local textSizeSub = textSizeToggle:AddSubSettings({ Title = "Text Size" })
-		textSizeSub:AddSlider({ Name = "Text Size", Min = 8, Max = 18, Step = 1, Default = CustomTextSizeValue, Suffix = "px", Flag = "ui_text_size", Callback = function(v) Window:SetTextSize(v) end })
-
+		menuSec:AddToggle({ Name = "Show Keybind List", Default = KeybindListEnabled, Flag = "ui_keybindlist", Callback = function(v) Window:SetKeybindListEnabled(v) end })
+		menuSec:AddToggle({ Name = "Custom Text Size", Default = CustomTextSizeEnabled, Flag = "ui_custom_text_size", Callback = function(v) Window:SetCustomTextSizeEnabled(v) end })
+		menuSec:AddSlider({ Name = "Text Size", Min = 8, Max = 18, Step = 1, Default = CustomTextSizeValue, Suffix = "px", Flag = "ui_text_size", Callback = function(v) Window:SetTextSize(v) end })
 		menuSec:AddKeybind({ Name = "Toggle Key", Default = ToggleKey, Flag = "menu_toggle_key", HideInList = true, ChangedCallback = function(newKey) ToggleKey = newKey end })
 		menuSec:AddButtonRow({
 			{ Name = "Hide UI", Callback = function() Window:SetVisible(false) end },
