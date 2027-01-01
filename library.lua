@@ -513,6 +513,10 @@ local function escapeRichText(str)
 	return tostring(str or ""):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
 end
 
+local function stripRichTags(str)
+	return tostring(str or ""):gsub("<[^>]->", "")
+end
+
 local function formatTitleRichText(title, accent)
 	local s = tostring(title or "octohook")
 	local prefix, hookWord = string.match(s, "^(.-)([Hh][Oo][Oo][Kk])$")
@@ -866,6 +870,25 @@ function Library:CreateWindow(config)
 		for _, fn in ipairs(ThemeBindings) do safeCall(fn, Theme) end
 	end
 
+	--// Custom Rich Text Window Title Helpers
+	local TitleText       = config.Title or "octohook"
+	local RichTextEnabled = (config.RichText == true)
+	local CustomRichTitle = (type(config.Rich) == "string" and config.Rich ~= "") and config.Rich or nil
+
+	local function getTitleRich(accent)
+		if RichTextEnabled then
+			return CustomRichTitle or TitleText
+		end
+		return formatTitleRichText(TitleText, accent)
+	end
+
+	local function getTitlePlain()
+		if RichTextEnabled then
+			return stripRichTags(CustomRichTitle or TitleText)
+		end
+		return tostring(TitleText)
+	end
+
 	--// Unified Text Size System (Same on Mobile & PC)
 	local DefaultTextSize       = math.clamp(math.floor(tonumber(config.TextSize) or 10), 8, 18)
 	local CustomTextSizeEnabled = (config.CustomTextSize == true)
@@ -889,6 +912,7 @@ function Library:CreateWindow(config)
 	end
 
 	local refreshKeybindListUI
+	local updateWatermarkText
 	local function applyAllTextSizes()
 		local target = CustomTextSizeEnabled and CustomTextSizeValue or DefaultTextSize
 		CurrentTextSize = math.clamp(math.floor(target + 0.5), 8, 18)
@@ -903,9 +927,11 @@ function Library:CreateWindow(config)
 		if refreshKeybindListUI then
 			safeCall(refreshKeybindListUI)
 		end
+		if updateWatermarkText then
+			safeCall(updateWatermarkText, true)
+		end
 	end
 
-	local TitleText           = config.Title or "octohook"
 	local ToggleKey           = resolveKeyCode(config.ToggleKey) or Enum.KeyCode.RightShift
 	local BaseWidth           = config.Width or 560
 	local BaseHeight          = config.Height or 510
@@ -924,21 +950,12 @@ function Library:CreateWindow(config)
 	local function addSpring(id, stepFn) Springs[id] = stepFn end
 	local function removeSpring(id) Springs[id] = nil end
 
-	local frameCount, fpsAccum, currentFps = 0, 0, 60
-	track(RunService.RenderStepped:Connect(function(dt)
-		frameCount += 1
-		fpsAccum += dt
-		if fpsAccum >= 0.4 then
-			currentFps = math.clamp(math.floor(frameCount / fpsAccum + 0.5), 1, 999)
-			frameCount = 0
-			fpsAccum = 0
-		end
-		if next(Springs) == nil then return end
-		local clampedDt = math.min(dt, 0.033)
-		for id, stepFn in pairs(Springs) do
-			if stepFn(clampedDt) then Springs[id] = nil end
-		end
-	end))
+	-- Smooth Watermark state
+	local frameCount, fpsAccum = 0, 0
+	local currentFps, smoothFps = 60, 60
+	local currentPing, smoothPing = getRealPingMs(), getRealPingMs()
+	local lastShownFps, lastShownPing = -1, -1
+	local wmCurW, wmVelW, wmTargetW = 180, 0, 180
 
 	local Destroyed = false
 	local ActiveDrag = nil
@@ -1094,16 +1111,16 @@ function Library:CreateWindow(config)
 		end))
 	end
 
-	--// Live Watermark (Crisp 2px Corner)
+	--// Live Smooth Watermark (Crisp 2px Corner)
 	local WatermarkFrame = create("Frame", {
 		Name = "Watermark",
-		Size = UDim2.fromOffset(0, 22),
-		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(wmCurW, 22),
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -12, 0, 12),
 		BackgroundColor3 = Theme.Background,
 		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 		Active = true,
 		Visible = WatermarkEnabled,
 		ZIndex = 22,
@@ -1124,27 +1141,40 @@ function Library:CreateWindow(config)
 
 	local wmLabel = registerText(create("TextLabel", {
 		Name = "WatermarkText",
-		Size = UDim2.new(0, 0, 1, -1),
+		Size = UDim2.new(1, 0, 1, -1),
 		Position = UDim2.fromOffset(0, 1),
-		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		RichText = true,
 		Text = "",
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
 		TextSize = CurrentTextSize,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		ZIndex = 23,
 	}, WatermarkFrame))
-	create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wmLabel)
 
 	local playerDisplay = (LocalPlayer and LocalPlayer.DisplayName ~= "" and LocalPlayer.DisplayName) or (LocalPlayer and LocalPlayer.Name) or "Player"
-	local function updateWatermarkText()
-		local ping = getRealPingMs()
+	updateWatermarkText = function(forceInstantWidth)
+		local shownFps = math.clamp(math.floor(smoothFps + 0.5), 1, 999)
+		local shownPing = math.max(0, math.floor(smoothPing + 0.5))
 		local sep = string.format(' <font color="%s">|</font> ', colorToHex(Theme.TextDim))
-		wmLabel.Text = formatTitleRichText(TitleText, Theme.Accent)
+		wmLabel.Text = getTitleRich(Theme.Accent)
 			.. sep .. escapeRichText(playerDisplay)
-			.. sep .. tostring(currentFps) .. " fps"
-			.. sep .. tostring(ping) .. " ms"
+			.. sep .. tostring(shownFps) .. " fps"
+			.. sep .. tostring(shownPing) .. " ms"
+
+		local plainText = getTitlePlain()
+			.. " | " .. playerDisplay
+			.. " | " .. tostring(shownFps) .. " fps"
+			.. " | " .. tostring(shownPing) .. " ms"
+		wmTargetW = measureTextWidth(plainText, CurrentTextSize, Theme.FontBold) + 18
+		if forceInstantWidth then
+			wmCurW = wmTargetW
+			wmVelW = 0
+			WatermarkFrame.Size = UDim2.fromOffset(math.ceil(wmCurW), 22)
+		end
+		lastShownFps = shownFps
+		lastShownPing = shownPing
 	end
 
 	bindTheme(function(T)
@@ -1153,16 +1183,54 @@ function Library:CreateWindow(config)
 		wmInline.Color = T.Inline
 		setThreeStopGradient(wmGrad, T.AccentGradEnd, T.AccentGradMid, T.AccentGradStart)
 		wmLabel.TextColor3 = T.TextBright
-		updateWatermarkText()
+		updateWatermarkText(false)
 	end)
 	makeDraggableHUD(WatermarkFrame)
+	updateWatermarkText(true)
 
+	-- Poll real ping smoothly every 0.5s
 	task.spawn(function()
 		while not Destroyed do
-			if WatermarkEnabled and WatermarkFrame.Parent then updateWatermarkText() end
+			if WatermarkEnabled and WatermarkFrame.Parent then
+				currentPing = getRealPingMs()
+			end
 			task.wait(0.5)
 		end
 	end)
+
+	-- Unified RenderStepped Loop (Springs + Smooth Watermark FPS/Ping/Width)
+	track(RunService.RenderStepped:Connect(function(dt)
+		local clampedDt = math.min(dt, 0.033)
+		frameCount += 1
+		fpsAccum += dt
+		if fpsAccum >= 0.35 then
+			currentFps = math.clamp(math.floor(frameCount / fpsAccum + 0.5), 1, 999)
+			frameCount = 0
+			fpsAccum = 0
+		end
+
+		if WatermarkEnabled and WatermarkFrame.Parent then
+			local numAlpha = 1 - math.exp(-7.5 * clampedDt)
+			smoothFps += (currentFps - smoothFps) * numAlpha
+			smoothPing += (currentPing - smoothPing) * numAlpha
+
+			local shownFps = math.clamp(math.floor(smoothFps + 0.5), 1, 999)
+			local shownPing = math.max(0, math.floor(smoothPing + 0.5))
+			if shownFps ~= lastShownFps or shownPing ~= lastShownPing then
+				updateWatermarkText(false)
+			end
+
+			if math.abs(wmTargetW - wmCurW) > 0.08 or math.abs(wmVelW) > 0.2 then
+				wmCurW, wmVelW = stepCriticalSpring(wmCurW, wmVelW, wmTargetW, 18, clampedDt)
+				WatermarkFrame.Size = UDim2.fromOffset(math.max(60, math.floor(wmCurW + 0.5)), 22)
+			end
+		end
+
+		if next(Springs) == nil then return end
+		for id, stepFn in pairs(Springs) do
+			if stepFn(clampedDt) then Springs[id] = nil end
+		end
+	end))
 
 	--// Floating Keybind List (Crisp 2px Corner)
 	local KeybindListFrame = create("Frame", {
@@ -1294,7 +1362,7 @@ function Library:CreateWindow(config)
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		RichText = true,
-		Text = formatTitleRichText(TitleText, Theme.Accent),
+		Text = getTitleRich(Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBold,
 		TextSize = CurrentTextSize,
@@ -1306,7 +1374,7 @@ function Library:CreateWindow(config)
 	bindTheme(function(T)
 		FloatBtn.BackgroundColor3 = T.Background
 		FloatBtn.TextColor3 = T.TextBright
-		FloatBtn.Text = formatTitleRichText(TitleText, T.Accent)
+		FloatBtn.Text = getTitleRich(T.Accent)
 		floatStroke.Color = T.Inline
 	end)
 
@@ -1348,7 +1416,7 @@ function Library:CreateWindow(config)
 		Position = UDim2.fromOffset(0, -2),
 		BackgroundTransparency = 1,
 		RichText = true,
-		Text = formatTitleRichText(TitleText, Theme.Accent),
+		Text = getTitleRich(Theme.Accent),
 		TextColor3 = Theme.TextBright,
 		FontFace = Theme.FontBoldItalic,
 		TextSize = CurrentTextSize,
@@ -1358,7 +1426,7 @@ function Library:CreateWindow(config)
 	}, HeaderBar))
 	bindTheme(function(T)
 		TitleLabel.TextColor3 = T.TextBright
-		TitleLabel.Text = formatTitleRichText(TitleText, T.Accent)
+		TitleLabel.Text = getTitleRich(T.Accent)
 	end)
 
 	local TabScroll = create("ScrollingFrame", {
@@ -1734,7 +1802,6 @@ function Library:CreateWindow(config)
 
 	local function styleDropdownButton(ref, isSel, animate)
 		local btn, lbl, bar = ref.Button, ref.Label, ref.Bar
-		-- Subtle faint fill on the selected dropdown option
 		local targetBg = isSel and shiftValue(Theme.Element, 0.02) or Theme.Element
 		local targetTxt = isSel and Theme.TextBright or Theme.TextValue
 		local targetPos = isSel and UDim2.fromOffset(11, 0) or UDim2.fromOffset(7, 0)
@@ -2644,7 +2711,7 @@ function Library:CreateWindow(config)
 			return SliderObj
 		end
 
-		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings (no topbar, no X button, fixed scale)
+		--// Compact 12x12 Toggle + Smooth Fade Sub-Settings
 		function TargetObj:AddToggle(tCfg)
 			tCfg = tCfg or {}
 			local name = tCfg.Name or tCfg.Title or "Toggle"
@@ -2798,7 +2865,6 @@ function Library:CreateWindow(config)
 				return KeyObj
 			end
 
-			--// Clean Sub-Settings Popup (No Topbar, No Close X Button, Pure Smooth Fade)
 			if allowSubSettings then
 				function ToggleObj:AddSubSettings(subCfg)
 					subCfg = subCfg or {}
@@ -3067,7 +3133,18 @@ function Library:CreateWindow(config)
 		Window:Toggle()
 	end)
 
-	--// Public HUD, TextSize & Theme API
+	--// Public HUD, Title, TextSize & Theme API
+	function Window:SetTitle(title, richText, richStr)
+		if title ~= nil then TitleText = tostring(title) end
+		if richText ~= nil then RichTextEnabled = (richText == true) end
+		if richStr ~= nil then
+			CustomRichTitle = (type(richStr) == "string" and richStr ~= "") and richStr or nil
+		end
+		local rTitle = getTitleRich(Theme.Accent)
+		TitleLabel.Text = rTitle
+		FloatBtn.Text = rTitle
+		updateWatermarkText(false)
+	end
 	function Window:SetBackdropEnabled(state)
 		BackdropEnabled = (state == true)
 		if IsWindowOpen then applyBackdropFade(winFadeVal) else BackdropFrame.Visible = false end
@@ -3075,7 +3152,7 @@ function Library:CreateWindow(config)
 	function Window:SetWatermarkEnabled(state)
 		WatermarkEnabled = (state == true)
 		WatermarkFrame.Visible = WatermarkEnabled
-		if WatermarkEnabled then updateWatermarkText() end
+		if WatermarkEnabled then updateWatermarkText(true) end
 	end
 	function Window:SetKeybindListEnabled(state)
 		KeybindListEnabled = (state == true)
